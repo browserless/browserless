@@ -458,6 +458,43 @@ describe('mutation execution boundary', () => {
     }
   });
 
+  it('retains root fragment arguments when collecting and executing mutation fields', async () => {
+    const schema = buildSchema(`type Query { unused: Boolean }
+      type Mutation { step(name: String!): String }`);
+    const document = parse(
+      `mutation($show: Boolean!) {
+        first: step(name: "first")
+        ...Outer(show: $show)
+        last: step(name: "last")
+      }
+      fragment Outer($show: Boolean!) on Mutation {
+        hidden: step(name: "hidden") @skip(if: $show)
+        ...Inner(include: $show)
+      }
+      fragment Inner($include: Boolean!, $name: String! = "inside") on Mutation {
+        visible: step(name: $name) @include(if: $include)
+      }`,
+      { experimentalFragmentArguments: true },
+    );
+    for (const legacy of [true, false]) {
+      const order: string[] = [];
+      const result = await executeWithChaining(
+        schema,
+        document,
+        { step: ({ name }: { name: string }) => (order.push(name), name) },
+        {},
+        { show: true },
+        undefined,
+        undefined,
+        legacy,
+      );
+      assert.deepEqual(plain(result), {
+        data: { first: 'first', visible: 'inside', last: 'last' },
+      });
+      assert.deepEqual(order, ['first', 'inside', 'last']);
+    }
+  });
+
   it('rejects cyclic root fragments before executing mutation fields', async () => {
     const schema = buildSchema(
       'type Query { unused: Boolean } type Mutation { step: Int }',
