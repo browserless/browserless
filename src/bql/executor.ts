@@ -12,6 +12,7 @@ import {
   Kind,
   OperationDefinitionNode,
   SelectionSetNode,
+  VariableValues,
   execute,
   getDirectiveValues,
   getNamedType,
@@ -205,6 +206,30 @@ export async function executeWithChaining(
     if (definition.kind === Kind.FRAGMENT_DEFINITION)
       fragments.set(definition.name.value, definition);
   }
+  function fields(
+    set: SelectionSetNode,
+    variables?: VariableValues,
+    visited = new Set<string>(),
+  ): FieldNode[] {
+    return set.selections.flatMap((selection) => {
+      if (
+        variables &&
+        (getDirectiveValues(GraphQLSkipDirective, selection, variables)?.if ===
+          true ||
+          getDirectiveValues(GraphQLIncludeDirective, selection, variables)
+            ?.if === false)
+      )
+        return [];
+      if (selection.kind === Kind.FIELD) return [selection];
+      if (selection.kind === Kind.INLINE_FRAGMENT)
+        return fields(selection.selectionSet, variables, visited);
+      const name = selection.name.value;
+      if (visited.has(name)) return [];
+      visited.add(name);
+      const fragment = fragments.get(name);
+      return fragment ? fields(fragment.selectionSet, variables, visited) : [];
+    });
+  }
   const coerced = getVariableValues(
     schema,
     operation.variableDefinitions ?? [],
@@ -213,8 +238,7 @@ export async function executeWithChaining(
   if (coerced.errors) {
     if (!legacyMutationSemantics) return { errors: coerced.errors };
     const errors: GraphQLError[] = [];
-    for (const field of operation.selectionSet.selections) {
-      if (field.kind !== Kind.FIELD) continue;
+    for (const field of fields(operation.selectionSet)) {
       errors.push(...coerced.errors);
       if (
         mutationResultPolicy?.(field.name.value, { errors: coerced.errors }) ===
@@ -225,23 +249,6 @@ export async function executeWithChaining(
     return { data: {}, ...(errors.length ? { errors } : {}) };
   }
   const variables = coerced.variableValues;
-  function fields(set: SelectionSetNode): FieldNode[] {
-    return set.selections.flatMap((selection) => {
-      if (
-        getDirectiveValues(GraphQLSkipDirective, selection, variables)?.if ===
-          true ||
-        getDirectiveValues(GraphQLIncludeDirective, selection, variables)
-          ?.if === false
-      )
-        return [];
-      if (selection.kind === Kind.FIELD) return [selection];
-      const nested =
-        selection.kind === Kind.INLINE_FRAGMENT
-          ? selection
-          : fragments.get(selection.name.value);
-      return nested ? fields(nested.selectionSet) : [];
-    });
-  }
   const exports: Record<string, unknown> = Object.create(null);
   const data: Record<string, unknown> = Object.create(null);
   function collect(set: SelectionSetNode, value: unknown): void {
@@ -250,7 +257,7 @@ export async function executeWithChaining(
       return;
     }
     if (!value || typeof value !== 'object') return;
-    for (const field of fields(set)) {
+    for (const field of fields(set, variables)) {
       const result = (value as Record<string, unknown>)[
         field.alias?.value ?? field.name.value
       ];
@@ -264,12 +271,7 @@ export async function executeWithChaining(
       if (field.selectionSet) collect(field.selectionSet, result);
     }
   }
-  const selectionsToExecute = legacyMutationSemantics
-    ? operation.selectionSet.selections.filter(
-        (node): node is FieldNode => node.kind === Kind.FIELD,
-      )
-    : fields(operation.selectionSet);
-  for (const field of selectionsToExecute) {
+  for (const field of fields(operation.selectionSet, variables)) {
     const selections = [field];
     const single: DocumentNode = {
       kind: Kind.DOCUMENT,

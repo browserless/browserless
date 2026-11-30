@@ -5,6 +5,47 @@ import puppeteer from 'puppeteer-core';
 import { BrowserQL, BQLContextOptions } from '@browserless.io/browserless';
 
 describe('BrowserQL browser execution', () => {
+  it('runs a legacy root fragment after navigating in Chromium', async function () {
+    if (!process.env.CHROME_PATH) this.skip();
+    this.timeout(30_000);
+    const service = new BrowserQL({ legacyMutationSemantics: true });
+    const browser = await puppeteer.launch({
+      executablePath: process.env.CHROME_PATH,
+      headless: true,
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    });
+    const server = createServer((_req, res) => {
+      res.setHeader('content-type', 'text/html');
+      res.end('<!doctype html><title>Fragment fixture</title>');
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as { port: number };
+    const context = service.createContext({
+      browser: { wsEndpoint: () => browser.wsEndpoint() },
+      config: {},
+      logger: { error() {} },
+      req: {},
+      blockConsentModals: false,
+    } as BQLContextOptions);
+    try {
+      const result = await service.execute(
+        {
+          query: `mutation { goto(url:"http://127.0.0.1:${port}") { status } ...Page }
+          fragment Page on Mutation { title { title } }`,
+        },
+        context,
+      );
+      assert.deepEqual(JSON.parse(JSON.stringify(result)), {
+        data: { goto: { status: 200 }, title: { title: 'Fragment fixture' } },
+      });
+    } finally {
+      await context.close();
+      await browser.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it('switches at the requested current-document milestone, including already loaded targets', async function () {
     if (!process.env.CHROME_PATH) this.skip();
     this.timeout(30_000);

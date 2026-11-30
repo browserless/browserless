@@ -436,7 +436,72 @@ describe('mutation execution boundary', () => {
     await context.close();
   });
 
-  it('consults legacy result policy for each variable-error field and stops on the original field name', async () => {
+  it('executes a repeated named root fragment once at its first included spread', async () => {
+    const schema = buildSchema(
+      'type Query { unused: Boolean } type Mutation { step: Int }',
+    );
+    for (const legacy of [true, false]) {
+      let count = 0;
+      const result = await executeWithChaining(
+        schema,
+        `mutation { ...Steps @skip(if: true) ...Steps ...Steps }
+         fragment Steps on Mutation { step }`,
+        { step: () => ++count },
+        {},
+        undefined,
+        undefined,
+        undefined,
+        legacy,
+      );
+      assert.deepEqual(plain(result), { data: { step: 1 } });
+      assert.equal(count, 1);
+    }
+  });
+
+  it('rejects cyclic root fragments before executing mutation fields', async () => {
+    const schema = buildSchema(
+      'type Query { unused: Boolean } type Mutation { step: Int }',
+    );
+    let calls = 0;
+    const result = await executeWithChaining(
+      schema,
+      'mutation { step ...Steps } fragment Steps on Mutation { ...Steps }',
+      { step: () => ++calls },
+      {},
+    );
+    assert.match(result.errors?.[0].message ?? '', /cannot spread fragment/i);
+    assert.equal(calls, 0);
+  });
+
+  it('stops legacy execution when the result policy rejects a fragment field', async () => {
+    const schema = buildSchema(
+      'type Query { unused: Boolean } type Mutation { step: Int fail: Int }',
+    );
+    const result = await executeWithChaining(
+      schema,
+      `mutation { first: step ...Steps last: step }
+       fragment Steps on Mutation { failed: fail }`,
+      {
+        step: () => 1,
+        fail: () => {
+          throw new Error('step failed');
+        },
+      },
+      {},
+      undefined,
+      undefined,
+      (field, result) =>
+        field === 'fail' && result.errors?.length ? 'stop' : undefined,
+      true,
+    );
+    assert.deepEqual(plain(result.data), { first: 1, failed: null });
+    assert.deepEqual(
+      result.errors?.map(({ path }) => path),
+      [['failed']],
+    );
+  });
+
+  it('consults legacy result policy for variable errors in root fragments and stops on the original field name', async () => {
     for (const legacyMutationSemantics of [true, false]) {
       for (const stop of [true, false]) {
         const seen: string[] = [];
@@ -461,11 +526,15 @@ describe('mutation execution boundary', () => {
         const context = service.createContext(options);
         const result = await service.execute(
           {
-            query:
-              'mutation($value: String!) { alias: configure required(value: $value) }',
+            query: `mutation($value: String!, $include: Boolean!) {
+              ...Steps @include(if: $include)
+            }
+            fragment Steps on Mutation { alias: configure required(value: $value) }`,
+            variables: { include: false },
           },
           context,
         );
+        assert.deepEqual(result.data, legacyMutationSemantics ? {} : undefined);
         assert.equal(
           result.errors?.length,
           legacyMutationSemantics && !stop ? 2 : 1,

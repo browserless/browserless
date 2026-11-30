@@ -71,12 +71,16 @@ policy runs after a top-level field completes; it does not cancel actions
 already dispatched or change execution within a nested selection.
 
 `legacyMutationSemantics: true` retains first-mutation selection regardless of
-`operationName`, skips root fragments, and collects only direct child exports
+`operationName` and collects only direct child exports
 (including `undefined` exports from null or list results). Leave it disabled for
-standard operation selection and recursive exports. Repeated top-level mutation
-fields execute in document order, including repeated response keys. In legacy
-mode, invalid variables return empty `data` and repeat coercion errors for each
-top-level field, preserving partial-result WebSocket envelopes.
+standard operation selection and recursive exports. In both modes, top-level
+mutation fields execute in document order, including fields from named spreads
+and inline fragments. Collection honors `@skip` and `@include` and expands each
+named fragment once per selection set. Repeated top-level fields still execute
+even when they share a response key. In legacy mode, invalid variables return
+empty `data` and repeat coercion errors for each top-level field, including fields
+from root fragments, without evaluating directives. This preserves partial-result
+WebSocket envelopes.
 
 ## Customize the browser API
 
