@@ -68,12 +68,12 @@ describe('BrowserQL schema and execution', () => {
         await service.execute(
           {
             query:
-              'mutation { ...F } fragment F on Mutation {echo(value:"not run"){value}}',
+              'mutation { ...F } fragment F on Mutation {echo(value:"runs"){value}}',
           },
           context,
         ),
       ),
-      { data: {} },
+      { data: { echo: { value: 'runs' } } },
     );
     for (const field of ['list', 'fail']) {
       const result = await service.execute(
@@ -85,6 +85,68 @@ describe('BrowserQL schema and execution', () => {
       assert.deepEqual(plain(result.data?.echo), { value: 'undefined' });
     }
     await context.close();
+  });
+
+  it('runs legacy root fragments in order and chains their exports', async () => {
+    const calls: string[] = [];
+    const service = new BrowserQL({
+      legacyMutationSemantics: true,
+      modules: [
+        {
+          name: 'record',
+          typeDefs:
+            'type Recorded { value: String } extend type Mutation { record(value: String!): Recorded }',
+          resolvers: {
+            Mutation: {
+              record: (_source, { value }) => {
+                calls.push(String(value));
+                return { value };
+              },
+            },
+          },
+        },
+      ],
+    });
+    const context = service.createContext(options);
+    const query = `mutation ($skip: Boolean!, $include: Boolean!) {
+      first: record(value:"first") { value }
+      ... on Mutation { ...Group @skip(if:$skip) }
+      ... @include(if:$include) {
+        last: record(value:"got \${saved}") { value }
+      }
+    }
+    fragment Group on Mutation { ...Saved }
+    fragment Saved on Mutation { saved: record(value:"middle") { value @export(as:"saved") } }`;
+    try {
+      assert.deepEqual(
+        plain(
+          await service.execute(
+            { query, variables: { skip: true, include: false } },
+            context,
+          ),
+        ),
+        { data: { first: { value: 'first' } } },
+      );
+      assert.deepEqual(calls.splice(0), ['first']);
+      assert.deepEqual(
+        plain(
+          await service.execute(
+            { query, variables: { skip: false, include: true } },
+            context,
+          ),
+        ),
+        {
+          data: {
+            first: { value: 'first' },
+            saved: { value: 'middle' },
+            last: { value: 'got middle' },
+          },
+        },
+      );
+      assert.deepEqual(calls, ['first', 'middle', 'got middle']);
+    } finally {
+      await context.close();
+    }
   });
 
   it('executes repeated mutation fields in document order', async () => {
