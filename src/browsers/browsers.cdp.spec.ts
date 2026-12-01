@@ -985,10 +985,11 @@ describe('ChromiumCDP launch args', function () {
     });
   }
 
-  it('recovers from a stale SingletonLock left by a non-gracefully-killed Chrome (#5680)', async function () {
+  it('recovers from a stale SingletonLock left by a non-gracefully-killed Chrome when CLEAR_CROSS_HOST_SINGLETON_LOCK is enabled (#5680)', async function () {
     const userDataDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'cdp-singleton-lock-'),
     );
+    process.env.CLEAR_CROSS_HOST_SINGLETON_LOCK = 'true';
     let recovered: ChromiumCDP | undefined;
     try {
       const first = new ChromiumCDP({
@@ -1025,16 +1026,16 @@ describe('ChromiumCDP launch args', function () {
       await recovered.launch({ options: {}, stealth: false });
       expect(recovered.process()).to.not.be.null;
     } finally {
+      delete process.env.CLEAR_CROSS_HOST_SINGLETON_LOCK;
       await recovered?.close();
       fs.rmSync(userDataDir, { recursive: true, force: true });
     }
   });
 
-  it('leaves a cross-host SingletonLock alone when CLEAR_CROSS_HOST_SINGLETON_LOCK is disabled', async function () {
+  it('leaves a cross-host SingletonLock alone by default (CLEAR_CROSS_HOST_SINGLETON_LOCK unset)', async function () {
     const userDataDir = fs.mkdtempSync(
       path.join(os.tmpdir(), 'cdp-singleton-lock-'),
     );
-    process.env.CLEAR_CROSS_HOST_SINGLETON_LOCK = 'false';
     let second: ChromiumCDP | undefined;
     try {
       const first = new ChromiumCDP({
@@ -1052,8 +1053,8 @@ describe('ChromiumCDP launch args', function () {
       // Same cross-host simulation as the #5680 test above, but this time
       // a second, still-live container is the (more realistic) reason the
       // lock belongs to another host: there's no way to tell the two cases
-      // apart from the lock alone, which is exactly why this is opt-out
-      // rather than always-on. Clearing it here would be the unsafe case.
+      // apart from the lock alone, which is why clearing defaults to off.
+      // Clearing it here would be the unsafe case.
       fs.unlinkSync(path.join(userDataDir, 'SingletonLock'));
       fs.symlinkSync(
         'some-other-container-99999999',
