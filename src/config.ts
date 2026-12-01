@@ -373,10 +373,11 @@ export class Config extends EventEmitter {
    * When true (the default), a persistent userDataDir's SingletonLock is
    * cleared before launch if it was recorded under a different hostname,
    * recovering from a container restart that got a new one. Set
-   * CLEAR_CROSS_HOST_SINGLETON_LOCK=false if multiple live containers share
-   * one userDataDir over a mounted volume, where a different hostname can
-   * still mean a different, live Chrome: Chrome's own refusal to launch
-   * against that lock is the safer default there.
+   * CLEAR_CROSS_HOST_SINGLETON_LOCK to the literal string "false" (not "0",
+   * "no", etc., see parseEnvVars) if multiple live containers share one
+   * userDataDir over a mounted volume, where a different hostname can still
+   * mean a different, live Chrome: Chrome's own refusal to launch against
+   * that lock is the safer default there.
    */
   public getClearCrossHostSingletonLock(): boolean {
     return this.clearCrossHostSingletonLock;
