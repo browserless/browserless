@@ -1265,6 +1265,7 @@ export class BrowserManager {
     });
 
     this.browsers.set(browser, session);
+    this.requestBrowsers.set(req, browser);
     if (canonicalManualUserDataDir) {
       this.reservedUserDataDirKeys.set(browser, canonicalManualUserDataDir);
     }
