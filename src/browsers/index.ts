@@ -91,6 +91,7 @@ const PLATFORMS_WITH_ALL_CORE_NORMALIZED_CPU = new Set(['linux']);
 export class BrowserManager {
   protected reconnectionPatterns = ['/devtools/browser', '/function/connect'];
   protected browsers: Map<BrowserInstance, BrowserlessSession> = new Map();
+  protected requestBrowsers = new WeakMap<Request, BrowserInstance>();
   // this.browsers is updated too late/early to double as this check.
   protected reservedUserDataDirs: Set<string> = new Set();
   // Keyed by the same BrowserInstance as this.browsers so release always
