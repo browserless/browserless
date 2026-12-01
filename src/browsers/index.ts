@@ -885,6 +885,16 @@ export class BrowserManager {
     return formattedSessions;
   }
 
+  public isBrowserOwner(req: Request, browser: BrowserInstance): boolean {
+    return this.requestBrowsers.get(req) === browser;
+  }
+
+  public async forceClose(browser: BrowserInstance): Promise<void> {
+    const session = this.browsers.get(browser);
+    if (!session) return;
+    return this.close(browser, session, true);
+  }
+
   public async complete(browser: BrowserInstance): Promise<void> {
     const session = this.browsers.get(browser);
     if (!session) {

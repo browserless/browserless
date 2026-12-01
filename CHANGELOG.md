@@ -1,5 +1,162 @@
 # Changelog
 
+## [2.64.4](https://github.com/browserless/browserless/compare/v2.64.3...v2.64.4) (2026-11-25)
+
+
+### Bug Fixes
+
+* restore JavaScript regex compatibility for BrowserQL network filters ([#5718](https://github.com/browserless/browserless/issues/5718)) ([5a12f6d](https://github.com/browserless/browserless/commit/5a12f6d973730ea8f420392aa93b73e26604d33d))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.18.1`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `158.0.8127.88` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.33` (amd64 only)
+
+<!-- browser-versions:end -->
+
+## [2.64.3](https://github.com/browserless/browserless/compare/v2.64.2...v2.64.3) (2026-11-23)
+
+
+### Bug Fixes
+
+* support leading and trailing URL globstars ([#5710](https://github.com/browserless/browserless/issues/5710)) ([a7a1844](https://github.com/browserless/browserless/commit/a7a18448e7c62c7c0165b44f8eb9105c4cbf5c39))
+
+
+### Build System & Runtime
+
+* bump actions/create-github-app-token from 3.3.0 to 3.4.0 in the github-actions group ([#5707](https://github.com/browserless/browserless/issues/5707)) ([fd9ba21](https://github.com/browserless/browserless/commit/fd9ba21716bf71d9782e01244f1a66e20115e622))
+* bump base image npm to 11.21.3 ([#5709](https://github.com/browserless/browserless/issues/5709)) ([2cf852a](https://github.com/browserless/browserless/commit/2cf852a5a0a7bd8b4f07267dbc14c82d23005261))
+* bump puppeteer-core from 25.17.0 to 25.18.1 in the minor-and-patch group ([#5706](https://github.com/browserless/browserless/issues/5706)) ([10ed26b](https://github.com/browserless/browserless/commit/10ed26b797211ba9f3b68e6fe3f735cffca961bb))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.18.1`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `158.0.8127.36` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.33` (amd64 only)
+
+<!-- browser-versions:end -->
+
+## [2.64.2](https://github.com/browserless/browserless/compare/v2.64.1...v2.64.2) (2026-11-20)
+
+
+### Bug Fixes
+
+* honor cancellation of queued BrowserQL subscriptions ([#5704](https://github.com/browserless/browserless/issues/5704)) ([d361a45](https://github.com/browserless/browserless/commit/d361a451458755af767e4475db3610961245b370))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.17.0`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `158.0.8127.36` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.33` (amd64 only)
+
+<!-- browser-versions:end -->
+
+## [2.64.1](https://github.com/browserless/browserless/compare/v2.64.0...v2.64.1) (2026-11-20)
+
+
+### Bug Fixes
+
+* preserve nested BrowserQL ordering and stream large responses ([#5700](https://github.com/browserless/browserless/issues/5700)) ([2cacdcf](https://github.com/browserless/browserless/commit/2cacdcfb497a22acf15878e1ca90ff1f6b781353))
+
+
+### Build System & Runtime
+
+* bump the minor-and-patch group with 4 updates ([#5701](https://github.com/browserless/browserless/issues/5701)) ([b0368fe](https://github.com/browserless/browserless/commit/b0368fedffe2b50dbbd86eed221a273edfb3d399))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.17.0`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `158.0.8127.36` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.33` (amd64 only)
+
+<!-- browser-versions:end -->
+
+## [2.64.0](https://github.com/browserless/browserless/compare/v2.63.2...v2.64.0) (2026-11-19)
+
+
+### Features
+
+* add extensible BrowserQL HTTP and WebSocket APIs ([#5622](https://github.com/browserless/browserless/issues/5622)) ([5a0c7aa](https://github.com/browserless/browserless/commit/5a0c7aa789be4eff3b32b050d2e2258fca53de2b))
+* support arm64 chrome ([#5677](https://github.com/browserless/browserless/issues/5677)) ([a4efa55](https://github.com/browserless/browserless/commit/a4efa554f5aeff40eeb84c41fe5c0333b0dbac8a))
+
+
+### Bug Fixes
+
+* close request-owned browsers after HTTP timeouts ([#5698](https://github.com/browserless/browserless/issues/5698)) ([aa7044f](https://github.com/browserless/browserless/commit/aa7044f7e9dc19b8bfba4e582096ab23352a8bfc))
+
+
+### Build System & Runtime
+
+* bump the minor-and-patch group with 2 updates ([#5699](https://github.com/browserless/browserless/issues/5699)) ([1ee7c6a](https://github.com/browserless/browserless/commit/1ee7c6aa57a98fdf98db47361529db73497483b5))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.17.0`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `158.0.8127.36` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `157.0.4341.60` (amd64 only)
+
+<!-- browser-versions:end -->
+
+## [2.63.2](https://github.com/browserless/browserless/compare/v2.63.1...v2.63.2) (2026-11-17)
+
+
+### Bug Fixes
+
+* **ci:** preserve publish triggers after Dependabot merges ([#5687](https://github.com/browserless/browserless/issues/5687)) ([5ee5a9e](https://github.com/browserless/browserless/commit/5ee5a9e589ae52a5cd52676cf37a4791a56d30af))
+* honor disabled JavaScript in PDF requests ([#5688](https://github.com/browserless/browserless/issues/5688)) ([83acacf](https://github.com/browserless/browserless/commit/83acacfc2761edba242b2dc388599f9c3a611c42))
+* prevent Xvfb resets between browser sessions ([#5694](https://github.com/browserless/browserless/issues/5694)) ([be4628c](https://github.com/browserless/browserless/commit/be4628c6488ca111d5fdd2e063af6080456597fc))
+* stop /download from hanging when the browser cancels a download ([#5690](https://github.com/browserless/browserless/issues/5690)) ([30d59c9](https://github.com/browserless/browserless/commit/30d59c9679af6bdc79ecb503ab6a69e5d5eecc4f))
+
+
+### Build System & Runtime
+
+* bump ubuntu from `065aa86` to `d66b366` in /docker/base ([#5692](https://github.com/browserless/browserless/issues/5692)) ([d1ddba0](https://github.com/browserless/browserless/commit/d1ddba02232304fcc3b2b13a0e087168d2da0244))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.17.0`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `157.0.8103.78` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `157.0.4341.60` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.63.1](https://github.com/browserless/browserless/compare/v2.63.0...v2.63.1) (2026-11-13)
 
 

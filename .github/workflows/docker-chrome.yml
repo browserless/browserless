@@ -7,7 +7,15 @@ permissions:
 
 jobs:
   Test:
-    runs-on: ubuntu-26.04
+    # One native runner per arch; each leg builds for its own platform.
+    name: Test (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux/amd64, runner: ubuntu-26.04 }
+          - { platform: linux/arm64, runner: ubuntu-26.04-arm }
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -26,9 +34,9 @@ jobs:
         uses: nick-fields/retry@v4.0.0
         with:
           timeout_minutes: 10
-          max_attempts: 5
+          max_attempts: 3
           retry_wait_seconds: 30
-          command: docker build --build-arg NODE_VERSION="$NODE_VERSION" -f ./docker/base/Dockerfile -t ghcr.io/browserless/base:"$NODE_VERSION" .
+          command: docker build --build-arg NODE_VERSION="$NODE_VERSION" --build-arg APT_MIRROR=azure.archive.ubuntu.com -f ./docker/base/Dockerfile -t ghcr.io/browserless/base:"$NODE_VERSION" .
 
       - name: Build the Chrome image
         uses: nick-fields/retry@v4.0.0

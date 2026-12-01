@@ -26,6 +26,7 @@ import {
   WebsocketRoutes,
   contentTypes,
   getRouteFiles,
+  startBQLJSON,
 } from '@browserless.io/browserless';
 import ChromiumBrowserWebSocketRoute from './shared/browser.ws.js';
 import ChromiumCDPWebSocketRoute from './shared/chromium.ws.js';
@@ -612,6 +613,201 @@ describe('Router/Limiter drain (mock browsers, real modules)', () => {
     monitorings.push(s.monitoring);
     return s;
   };
+
+  it('drops a finished delivery even if concurrency shrank before handoff', async () => {
+    const { config, router, limiter } = stack({ concurrent: 2, queued: 1 });
+    const running = deferred();
+    const res = makeRes();
+    const r = router.registerHTTPRoute(
+      new PendingBrowserRoute(
+        (
+          req: Request,
+          reply: Parameters<typeof startBQLJSON>[0],
+          logger: Logger,
+        ) => {
+          if (req.parsed.pathname === '/other') return running.promise;
+          config.setConcurrent(1);
+          return startBQLJSON(reply, 'ok', logger);
+        },
+        true,
+      ),
+    );
+    const other = run(r, makeReq('/other'), makeRes());
+    try {
+      await run(r, makeReq('/chromium'), res);
+      await flush();
+      res.emit('finish');
+      await flush();
+      expect(limiter.length).to.equal(1, 'only the other running job remains');
+      expect(limiter.hasCapacity).to.be.true;
+    } finally {
+      running.resolve();
+      res.emit('close');
+      await other;
+    }
+  });
+
+  it('releases the browser and ends billing before the delivery holding its slot', async () => {
+    const { router, limiter, lc, hooks } = stack({
+      timeout: 100,
+      concurrent: 1,
+    });
+    const browsers: FakeBrowser[] = [];
+    const r = router.registerHTTPRoute(
+      new PendingBrowserRoute(
+        (
+          _req: Request,
+          res: Parameters<typeof startBQLJSON>[0],
+          logger: Logger,
+          browser: FakeBrowser,
+        ) => {
+          browsers.push(browser);
+          return startBQLJSON(res, { data: 'ok' }, logger);
+        },
+        true,
+      ),
+    );
+    const first = makeRes();
+    const second = makeRes();
+    const clock = Sinon.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    });
+    try {
+      await run(r, makeReq('/chromium'), first);
+      const next = run(r, makeReq('/chromium'), second);
+      await clock.tickAsync(101);
+      expect(browsers.map((b) => b.closed)).to.deep.equal([1]);
+      expect(hooks.after.callCount).to.equal(1);
+      expect(limiter.waiting).to.equal(1);
+      expect(lc.snapshot().tracked['http-delivery']).to.equal(1);
+      first.emit('finish');
+      await next;
+      second.emit('close');
+      await flush();
+      expect(browsers.map((b) => b.closed)).to.deep.equal([1, 1]);
+      expect(hooks.after.callCount).to.equal(2);
+      expect(limiter.length).to.equal(0);
+      expect(lc.snapshot().tracked['http-delivery']).to.be.undefined;
+    } finally {
+      clock.restore();
+      first.emit('close');
+      second.emit('close');
+    }
+  });
+
+  for (const existing of [false, true]) {
+    for (const declared of [false, true]) {
+      it(`timeout preserves acquisition ownership: existing=${existing}, declared=${declared}`, async () => {
+        const { manager, router, lc } = stack({ timeout: 30 });
+        const live = (await manager.getBrowserForRequest(
+          makeReq('/chromium'),
+          route,
+          new Logger('test'),
+        )) as unknown as FakeBrowser;
+        const pending = deferred();
+        const entered = deferred();
+        const subject = new PendingBrowserRoute(
+          (
+            _req: Request,
+            _res: unknown,
+            _logger: Logger,
+            acquired: FakeBrowser,
+          ) => {
+            acquired.keepUntil = () => Date.now() + 60_000;
+            entered.resolve();
+            return pending.promise;
+          },
+          true,
+        );
+        subject.targetsExistingBrowser = () => declared;
+        const registered = router.registerHTTPRoute(subject);
+        const res = makeRes();
+        res.end = () => {
+          res.writableEnded = true;
+          res.emit('close');
+          return res;
+        };
+        const clock = Sinon.useFakeTimers({
+          toFake: ['setTimeout', 'clearTimeout'],
+        });
+        const request = run(
+          registered,
+          makeReq(existing ? `/devtools/browser/${live.id}` : '/chromium'),
+          res,
+        );
+        try {
+          await entered.promise;
+          await clock.tickAsync(30);
+          await request;
+          clock.restore();
+          pending.resolve();
+          await drained(lc);
+          expect(res.code).to.equal(408);
+          expect(live.closed).to.equal(0);
+          expect(lc.snapshot().sources['sdk-browsers']).to.equal(1);
+        } finally {
+          clock.restore();
+          pending.resolve();
+          await manager.killSessions('all');
+        }
+      });
+    }
+  }
+
+  it('timeout closes a request-owned browser only once when close rejects', async () => {
+    const { router, lc } = stack({ timeout: 30 });
+    const pending = deferred();
+    const entered = deferred();
+    let browser!: FakeBrowser;
+    const subject = new PendingBrowserRoute(
+      (
+        _req: Request,
+        _res: unknown,
+        _logger: Logger,
+        acquired: FakeBrowser,
+      ) => {
+        browser = acquired;
+        entered.resolve();
+        return pending.promise;
+      },
+      true,
+    );
+    class RejectingBrowser extends FakeBrowser {
+      override async close() {
+        this.closed++;
+        throw new Error('browser close rejected');
+      }
+    }
+    subject.browser = RejectingBrowser as never;
+    const res = makeRes();
+    res.end = () => {
+      res.writableEnded = true;
+      res.emit('close');
+      return res;
+    };
+    const clock = Sinon.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+    });
+    try {
+      const request = run(
+        router.registerHTTPRoute(subject),
+        makeReq('/chromium'),
+        res,
+      );
+      await entered.promise;
+      await clock.tickAsync(30);
+      await request;
+      clock.restore();
+      pending.resolve();
+      await drained(lc);
+      expect(res.code).to.equal(408);
+      expect(browser.closed).to.equal(1);
+      expect(lc.snapshot().sources['sdk-browsers']).to.equal(0);
+    } finally {
+      clock.restore();
+      pending.resolve();
+    }
+  });
 
   it('response close: the original handler outlives the response; retire waits for handler and close', async () => {
     const { lc, router } = stack();

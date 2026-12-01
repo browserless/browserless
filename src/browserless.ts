@@ -6,6 +6,7 @@ import {
   Logger as BlessLogger,
   BrowserHTTPRoute,
   BrowserManager,
+  BrowserQL,
   BrowserWebsocketRoute,
   ChromeCDP,
   ChromiumCDP,
@@ -49,7 +50,11 @@ const routeSchemas = ['body', 'query'];
 
 const isArm64 = process.arch === 'arm64';
 const isMacOS = process.platform === 'darwin';
-const unavailableARM64Browsers = ['edge', 'chrome'];
+// No arm64 Linux build exists, so these can never run there.
+const unavailableARM64Browsers = ['edge'];
+// Published for arm64, but not present in every image or host install. Skip
+// their routes when the binary is missing rather than failing startup.
+const optionalARM64Browsers = ['chrome'];
 
 type Implements<T> = {
   new (...args: unknown[]): T;
@@ -74,6 +79,7 @@ export type ShutdownReport = LifecycleSnapshot & {
 };
 
 export class Browserless extends EventEmitter {
+  protected bql: BrowserQL;
   protected logger: BlessLogger;
   protected browserManager: BrowserManager;
   protected config: Config;
@@ -107,6 +113,7 @@ export class Browserless extends EventEmitter {
   protected metricsProducer = {};
 
   constructor({
+    bql,
     browserManager,
     config,
     fileSystem,
@@ -121,6 +128,7 @@ export class Browserless extends EventEmitter {
     webhooks,
   }: {
     Logger?: Browserless['Logger'];
+    bql?: BrowserQL;
     browserManager?: Browserless['browserManager'];
     config?: Browserless['config'];
     fileSystem?: Browserless['fileSystem'];
@@ -134,6 +142,7 @@ export class Browserless extends EventEmitter {
     webhooks?: Browserless['webhooks'];
   } = {}) {
     super();
+    this.bql = bql ?? new BrowserQL();
     this.Logger = LoggerOverride ?? BlessLogger;
     this.logger = new this.Logger('index');
     this.config = config || new Config();
@@ -177,26 +186,39 @@ export class Browserless extends EventEmitter {
     return this.lifecycle;
   }
 
-  // Filter out routes that are not able to work on the arm64 architecture
-  // and log a message as to why that is (can't run Chrome on non-apple arm64)
+  // Drop routes whose browser can't run on arm64, or isn't installed here.
   protected filterNonMacArm64Browsers(
     route:
       HTTPRoute | BrowserHTTPRoute | WebSocketRoute | BrowserWebsocketRoute,
+    installedBrowsers: { name: string }[] = [],
   ) {
-    if (
-      isArm64 &&
-      !isMacOS &&
-      'browser' in route &&
-      route.browser &&
-      unavailableARM64Browsers.some((b) =>
-        route.browser.name.toLowerCase().includes(b),
-      )
-    ) {
+    if (!isArm64 || isMacOS || !('browser' in route) || !route.browser) {
+      return true;
+    }
+
+    const browserName = route.browser.name;
+    const needle = browserName.toLowerCase();
+
+    if (unavailableARM64Browsers.some((b) => needle.includes(b))) {
       this.logger.warn(
-        `Ignoring route "${route.path}" because it is not supported on arm64 platforms (route requires browser "${route.browser.name}").`,
+        `Ignoring route "${route.path}" because it is not supported on arm64 platforms (route requires browser "${browserName}").`,
       );
       return false;
     }
+
+    // Keyword-matched on both sides so subclasses resolve too.
+    const optional = optionalARM64Browsers.find((b) => needle.includes(b));
+
+    if (
+      optional &&
+      !installedBrowsers.some((b) => b.name.toLowerCase().includes(optional))
+    ) {
+      this.logger.warn(
+        `Ignoring route "${route.path}" because browser "${browserName}" is not installed on this arm64 platform.`,
+      );
+      return false;
+    }
+
     return true;
   }
 
@@ -585,11 +607,13 @@ export class Browserless extends EventEmitter {
           this.monitoring,
           this.staticSDKDir,
           this.limiter,
+          this.bql,
         );
 
         if (!this.routeIsDisabled(route)) {
           route.bodySchema = safeParse(bodySchema);
           route.querySchema = safeParse(querySchema);
+          route.bql = () => this.bql;
           route.config = () => this.config;
           route.limiter = () => this.limiter;
           route.metrics = () => this.metrics;
@@ -633,10 +657,12 @@ export class Browserless extends EventEmitter {
           this.monitoring,
           this.staticSDKDir,
           this.limiter,
+          this.bql,
         );
 
         if (!this.routeIsDisabled(route)) {
           route.querySchema = safeParse(querySchema);
+          route.bql = () => this.bql;
           route.config = () => this.config;
           route.limiter = () => this.limiter;
           route.metrics = () => this.metrics;
@@ -653,8 +679,12 @@ export class Browserless extends EventEmitter {
       (HTTPRoute | BrowserHTTPRoute)[],
       (WebSocketRoute | BrowserWebsocketRoute)[],
     ] = [
-      [...httpRoutes].filter((r) => this.filterNonMacArm64Browsers(r)),
-      [...wsRoutes].filter((r) => this.filterNonMacArm64Browsers(r)),
+      [...httpRoutes].filter((r) =>
+        this.filterNonMacArm64Browsers(r, installedBrowsers),
+      ),
+      [...wsRoutes].filter((r) =>
+        this.filterNonMacArm64Browsers(r, installedBrowsers),
+      ),
     ];
 
     // Validate that we have the browsers they are asking for
