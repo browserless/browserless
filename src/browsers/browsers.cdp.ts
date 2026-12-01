@@ -68,14 +68,23 @@ export const disableComponentUpdaterArg = '--disable-component-update';
 
 // Chrome already self-heals a same-host dead-pid lock on its own; only a
 // cross-host mismatch (e.g. a container restart) leaves it stuck, since
-// Chrome won't touch a lock recorded under "another computer."
+// Chrome won't touch a lock recorded under "another computer." That's also
+// why clearing it is gated by CLEAR_CROSS_HOST_SINGLETON_LOCK: a different
+// hostname only safely implies a dead lock holder when nothing else can be
+// writing to this userDataDir, which isn't true for multiple live containers
+// sharing one profile over a mounted volume, see config.ts for details.
 const singletonLockFiles = [
   'SingletonLock',
   'SingletonCookie',
   'SingletonSocket',
 ];
 
-const clearStaleSingletonLock = async (userDataDir: string) => {
+const clearStaleSingletonLock = async (
+  userDataDir: string,
+  clearCrossHost: boolean,
+) => {
+  if (!clearCrossHost) return;
+
   let lockTarget: string;
   try {
     lockTarget = readlinkSync(path.join(userDataDir, 'SingletonLock'));
@@ -511,7 +520,10 @@ export class ChromiumCDP extends EventEmitter {
       : puppeteer.launch.bind(puppeteer);
 
     if (this.userDataDir) {
-      await clearStaleSingletonLock(this.userDataDir);
+      await clearStaleSingletonLock(
+        this.userDataDir,
+        this.config.getClearCrossHostSingletonLock(),
+      );
     }
 
     this.logger.debug(

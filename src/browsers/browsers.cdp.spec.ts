@@ -975,6 +975,56 @@ describe('ChromiumCDP launch args', function () {
     }
   });
 
+  it('leaves a cross-host SingletonLock alone when CLEAR_CROSS_HOST_SINGLETON_LOCK is disabled', async function () {
+    const userDataDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cdp-singleton-lock-'),
+    );
+    process.env.CLEAR_CROSS_HOST_SINGLETON_LOCK = 'false';
+    let second: ChromiumCDP | undefined;
+    try {
+      const first = new ChromiumCDP({
+        blockAds: false,
+        config: new Config(),
+        logger: new Logger('singleton-lock-test'),
+        userDataDir,
+      });
+      await first.launch({ options: {}, stealth: false });
+      const chromeProcess = first.process()!;
+      const exited = once(chromeProcess, 'exit');
+      chromeProcess.kill('SIGKILL');
+      await exited;
+
+      // Same cross-host simulation as the #5680 test above, but this time
+      // a second, still-live container is the (more realistic) reason the
+      // lock belongs to another host: there's no way to tell the two cases
+      // apart from the lock alone, which is exactly why this is opt-out
+      // rather than always-on. Clearing it here would be the unsafe case.
+      fs.unlinkSync(path.join(userDataDir, 'SingletonLock'));
+      fs.symlinkSync(
+        'some-other-container-99999999',
+        path.join(userDataDir, 'SingletonLock'),
+      );
+
+      second = new ChromiumCDP({
+        blockAds: false,
+        config: new Config(),
+        logger: new Logger('singleton-lock-test'),
+        userDataDir,
+      });
+      // Chrome is expected to refuse here, the same as it did before #5680
+      // was fixed; that refusal is the point when the flag is off.
+      await second.launch({ options: {}, stealth: false }).catch(() => {});
+
+      expect(fs.readlinkSync(path.join(userDataDir, 'SingletonLock'))).to.equal(
+        'some-other-container-99999999',
+      );
+    } finally {
+      delete process.env.CLEAR_CROSS_HOST_SINGLETON_LOCK;
+      await second?.close();
+      fs.rmSync(userDataDir, { recursive: true, force: true });
+    }
+  });
+
   it('closes a paused client socket with unread data when the browser exits', async () => {
     await launch();
     const server = createServer();
