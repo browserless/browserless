@@ -39,6 +39,7 @@ import {
   parseBooleanParam,
   parseStringParam,
   pwVersionRegex,
+  sleep,
 } from '@browserless.io/browserless';
 import si, { Systeminformation } from 'systeminformation';
 import { Page } from 'puppeteer-core';
@@ -88,6 +89,10 @@ interface ProcessTree {
 // wall-clock/proc-stat deltas; macOS and Windows already read per-process.
 const PLATFORMS_WITH_ALL_CORE_NORMALIZED_CPU = new Set(['linux']);
 
+// Bounds how long a launch waits on an in-flight teardown before 429ing,
+// so a genuinely live second browser (or a stuck teardown) can't hang it.
+const PENDING_TEARDOWN_WAIT_MS = 2_000;
+
 export class BrowserManager {
   protected reconnectionPatterns = ['/devtools/browser', '/function/connect'];
   protected browsers: Map<BrowserInstance, BrowserlessSession> = new Map();
@@ -97,6 +102,8 @@ export class BrowserManager {
   // Keyed by the same BrowserInstance as this.browsers so release always
   // uses the exact key reserved at launch, never a path re-resolved later.
   protected reservedUserDataDirKeys: Map<BrowserInstance, string> = new Map();
+  // Lets a launch that lands mid-teardown wait for it instead of 429ing.
+  protected pendingTeardowns: Map<string, Promise<void>> = new Map();
   protected timers: Map<string, NodeJS.Timeout> = new Map();
   // /json/version and /json/protocol are invariant for the life of the
   // installed binary — cache them so we don't boot a whole Chromium per
@@ -781,14 +788,25 @@ export class BrowserManager {
         'sdk-close',
         this.teardownBrowser(browser, session),
       );
-      await teardown.catch(noop);
+      const settled = teardown.catch(noop);
+
+      // Published before the await below so a launch racing in against the
+      // same manual userDataDir can wait on it instead of rejecting.
+      const reservedKey = this.reservedUserDataDirKeys.get(browser);
+      if (reservedKey) {
+        this.pendingTeardowns.set(reservedKey, settled);
+      }
+      await settled;
 
       // Only now, once the browser has actually torn down, is this manual
       // profile free for a new launch to reserve.
-      const reservedKey = this.reservedUserDataDirKeys.get(browser);
       if (reservedKey) {
         this.reservedUserDataDirs.delete(reservedKey);
         this.reservedUserDataDirKeys.delete(browser);
+        // Don't clear a newer close's entry for the same (reused) key.
+        if (this.pendingTeardowns.get(reservedKey) === settled) {
+          this.pendingTeardowns.delete(reservedKey);
+        }
       }
     }
   }
@@ -1112,9 +1130,17 @@ export class BrowserManager {
 
     if (canonicalManualUserDataDir) {
       if (this.reservedUserDataDirs.has(canonicalManualUserDataDir)) {
-        throw new TooManyRequests(
-          `user-data-dir "${manualUserDataDir}" is already in use by another session`,
-        );
+        const pending = this.pendingTeardowns.get(canonicalManualUserDataDir);
+        if (pending) {
+          await Promise.race([pending, sleep(PENDING_TEARDOWN_WAIT_MS)]);
+        }
+        // Re-check: resumed continuations reserve one at a time, so only
+        // the first gets through and the rest still 429 here.
+        if (this.reservedUserDataDirs.has(canonicalManualUserDataDir)) {
+          throw new TooManyRequests(
+            `user-data-dir "${manualUserDataDir}" is already in use by another session`,
+          );
+        }
       }
       this.reservedUserDataDirs.add(canonicalManualUserDataDir);
     }

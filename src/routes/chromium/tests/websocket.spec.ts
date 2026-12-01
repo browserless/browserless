@@ -485,6 +485,31 @@ describe('Chromium WebSocket API', function () {
     }
   });
 
+  it('reconnects immediately against the same user-data-dir after disconnect, with no manual backoff (#5680)', async () => {
+    const dataDirLocation = '/tmp/browserless-test-dir-immediate-reuse';
+    const launch = JSON.stringify({ userDataDir: dataDirLocation });
+    const config = new Config();
+    config.setToken('browserless');
+    const metrics = new Metrics();
+    await start({ config, metrics });
+
+    try {
+      const first = await puppeteer.connect({
+        browserWSEndpoint: `ws://localhost:3000/chromium?token=browserless&launch=${launch}`,
+      });
+      await first.disconnect();
+
+      // disconnect() resolves before server-side teardown finishes; this
+      // relaunch must not 429 on that gap.
+      const second = await puppeteer.connect({
+        browserWSEndpoint: `ws://localhost:3000/chromium?token=browserless&launch=${launch}`,
+      });
+      await second.disconnect();
+    } finally {
+      await deleteAsync(dataDirLocation, { force: true });
+    }
+  });
+
   it('releases the reservation if Chrome exits during the browser hook (#5680)', async () => {
     const dataDirLocation = '/tmp/browserless-test-dir-hook-kill';
     const launch = JSON.stringify({ userDataDir: dataDirLocation });
