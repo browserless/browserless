@@ -92,6 +92,8 @@ const PLATFORMS_WITH_ALL_CORE_NORMALIZED_CPU = new Set(['linux']);
 // Bounds how long a launch waits on an in-flight teardown before 429ing,
 // so a genuinely live second browser (or a stuck teardown) can't hang it.
 const PENDING_TEARDOWN_WAIT_MS = 2_000;
+// Poll spacing while no pendingTeardowns entry exists yet to wait on.
+const RESERVATION_POLL_MS = 25;
 
 export class BrowserManager {
   protected reconnectionPatterns = ['/devtools/browser', '/function/connect'];
@@ -1130,9 +1132,18 @@ export class BrowserManager {
 
     if (canonicalManualUserDataDir) {
       if (this.reservedUserDataDirs.has(canonicalManualUserDataDir)) {
-        const pending = this.pendingTeardowns.get(canonicalManualUserDataDir);
-        if (pending) {
-          await Promise.race([pending, sleep(PENDING_TEARDOWN_WAIT_MS)]);
+        // close() may not have published a pendingTeardowns entry yet; poll
+        // for one instead of rejecting on that gap alone.
+        const deadline = Date.now() + PENDING_TEARDOWN_WAIT_MS;
+        while (
+          this.reservedUserDataDirs.has(canonicalManualUserDataDir) &&
+          Date.now() < deadline
+        ) {
+          const pending = this.pendingTeardowns.get(canonicalManualUserDataDir);
+          const budget = Math.max(0, deadline - Date.now());
+          await (pending
+            ? Promise.race([pending, sleep(budget)])
+            : sleep(Math.min(RESERVATION_POLL_MS, budget)));
         }
         // Re-check: resumed continuations reserve one at a time, so only
         // the first gets through and the rest still 429 here.
