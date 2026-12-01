@@ -81,7 +81,7 @@
     "systeminformation": "^5.33.26",
     "tar-fs": "^3.1.4",
     "turndown": "^7.2.4",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/chai": "^5.2.3",
@@ -102,7 +102,7 @@
     "env-cmd": "^11.0.0",
     "esbuild": "^0.28.2",
     "esbuild-plugins-node-modules-polyfill": "^1.8.3",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "gunzip-maybe": "^1.4.2",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.2",
