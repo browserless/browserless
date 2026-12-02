@@ -1,5 +1,49 @@
 # Changelog
 
+## [2.65.0](https://github.com/browserless/browserless/compare/v2.64.4...v2.65.0) (2026-12-02)
+
+
+### Features
+
+* **bql:** add a response body policy hook ([#5717](https://github.com/browserless/browserless/issues/5717)) ([6f7ee1b](https://github.com/browserless/browserless/commit/6f7ee1bb17096d2c181ff5d166c2c5892c9eb495))
+* expose BrowserQL Fetch transport binding hook ([#5714](https://github.com/browserless/browserless/issues/5714)) ([1fa83ff](https://github.com/browserless/browserless/commit/1fa83ffccc3a76d7c945a30792688c949b219555))
+* make Chrome sandboxing configurable ([#5711](https://github.com/browserless/browserless/issues/5711)) ([d0e82df](https://github.com/browserless/browserless/commit/d0e82df6e43557b94da62f4f5739c17b080f02d4))
+* support opt-in subscription frame budgets ([#5712](https://github.com/browserless/browserless/issues/5712)) ([a43b95c](https://github.com/browserless/browserless/commit/a43b95c7f45167c0831085fc7a66ff26bbb00c84))
+
+
+### Bug Fixes
+
+* **bql:** run root fragments in legacy mutation mode ([#5726](https://github.com/browserless/browserless/issues/5726)) ([28ea528](https://github.com/browserless/browserless/commit/28ea528935a6ea4e86a19a0c2798c925cd69c83a))
+* honor disabled JavaScript in rendering and subclass policy ([#5713](https://github.com/browserless/browserless/issues/5713)) ([2a5d26b](https://github.com/browserless/browserless/commit/2a5d26b97072d7fb733c19db30006d7ca98f099d))
+* read the Authorization scheme case-insensitively ([#5723](https://github.com/browserless/browserless/issues/5723)) ([48c5f52](https://github.com/browserless/browserless/commit/48c5f528221049b6696abe61673be8847b26f826))
+
+
+### Build System & Runtime
+
+* bump cross-spawn from 7.0.6 to 7.1.2 ([#5729](https://github.com/browserless/browserless/issues/5729)) ([40ae7f6](https://github.com/browserless/browserless/commit/40ae7f63f9c26debffc86eb09c511557c7c873bb))
+* bump lint-staged from 17.6.1 to 17.6.2 in the minor-and-patch group ([#5720](https://github.com/browserless/browserless/issues/5720)) ([92b6e31](https://github.com/browserless/browserless/commit/92b6e315174162d84b344f070b029818dc07019c))
+* bump Node to v26.14.0 ([#5728](https://github.com/browserless/browserless/issues/5728)) ([1978e91](https://github.com/browserless/browserless/commit/1978e911a72bc1fb1da132c33fdb1da019b0b167))
+* bump the github-actions group with 2 updates ([#5725](https://github.com/browserless/browserless/issues/5725)) ([064d7f5](https://github.com/browserless/browserless/commit/064d7f5191f0859b545dac92ba19c1ced804cb2b))
+* bump the minor-and-patch group with 2 updates ([#5727](https://github.com/browserless/browserless/issues/5727)) ([21321e3](https://github.com/browserless/browserless/commit/21321e3e8a0c57fb81f22be3e27065869fe4a2bd))
+* bump the minor-and-patch group with 2 updates ([#5730](https://github.com/browserless/browserless/issues/5730)) ([2cee632](https://github.com/browserless/browserless/commit/2cee632be44153779cc4198a428cfa4824470ff1))
+* bump the minor-and-patch group with 3 updates ([#5724](https://github.com/browserless/browserless/issues/5724)) ([9f7656a](https://github.com/browserless/browserless/commit/9f7656a8e3ce8ef3936ed29d5ccb68d5476a0c39))
+* bump the minor-and-patch group with 5 updates ([#5722](https://github.com/browserless/browserless/issues/5722)) ([fdbeaf6](https://github.com/browserless/browserless/commit/fdbeaf65d76c6b1cab300800c1f02952f2876fd2))
+* bump ubuntu from `d66b366` to `2431ef4` in /docker/base ([#5731](https://github.com/browserless/browserless/issues/5731)) ([5dc4286](https://github.com/browserless/browserless/commit/5dc4286aa8dbae36f98760987228bccd7b2e0850))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.19.0`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `158.0.8127.107` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.45` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.64.4](https://github.com/browserless/browserless/compare/v2.64.3...v2.64.4) (2026-11-25)
 
 
