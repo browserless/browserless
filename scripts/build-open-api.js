@@ -127,76 +127,84 @@ const buildOpenAPI = async (
     // Inject routes here...
   };
 
+  const routeFiles = [
+    ...httpRoutes,
+    ...wsRoutes,
+    ...externalHTTPRoutes,
+    ...externalWebSocketRoutes,
+  ].filter((r) => r.endsWith('.js'));
+
+  // Import one at a time, as the server does at startup. Route files import
+  // each other, and a parallel import() of a module another import is still
+  // evaluating can resolve before its exports exist (seen on Node 26.14.0).
+  const routeImports = new Map();
+  for (const routeModule of routeFiles) {
+    routeImports.set(
+      routeModule,
+      await import(`${isWin ? 'file:///' : ''}${routeModule}`),
+    );
+  }
+
   const routeMetaData = await Promise.all(
-    [
-      ...httpRoutes,
-      ...wsRoutes,
-      ...externalHTTPRoutes,
-      ...externalWebSocketRoutes,
-    ]
-      .filter((r) => r.endsWith('.js'))
-      .map(async (routeModule) => {
-        const routeImport = `${isWin ? 'file:///' : ''}${routeModule}`;
-        const { default: Route } = await import(routeImport);
-        if (!Route) {
-          throw new Error(`Invalid route file to import docs ${routeModule}`);
-        }
-        const route = new Route();
+    routeFiles.map(async (routeModule) => {
+      const { default: Route } = routeImports.get(routeModule);
+      if (!Route) {
+        throw new Error(`Invalid route file to import docs ${routeModule}`);
+      }
+      const route = new Route();
 
-        if (disabledRoutes.includes(route.name)) {
-          return null;
-        }
+      if (disabledRoutes.includes(route.name)) {
+        return null;
+      }
 
-        const { name } = parse(routeModule);
-        const body = routeModule.replace('.js', '.body.json');
-        const query = routeModule.replace('.js', '.query.json');
-        const response = routeModule.replace('.js', '.response.json');
-        const isWebSocket = routeModule.includes('/ws/') || name.endsWith('ws');
-        const paths = (
-          Array.isArray(route.path) ? route.path : [route.path]
-        ).map((p) => (p === '?(/)' ? '/' : p.replace(/\?\(\/\)/g, '')));
-        const [path, ...alternativePaths] = paths;
+      const { name } = parse(routeModule);
+      const body = routeModule.replace('.js', '.body.json');
+      const query = routeModule.replace('.js', '.query.json');
+      const response = routeModule.replace('.js', '.response.json');
+      const isWebSocket = routeModule.includes('/ws/') || name.endsWith('ws');
+      const paths = (Array.isArray(route.path) ? route.path : [route.path]).map(
+        (p) => (p === '?(/)' ? '/' : p.replace(/\?\(\/\)/g, '')),
+      );
+      const [path, ...alternativePaths] = paths;
 
-        const {
-          tags,
-          description,
-          auth,
-          method,
-          accepts,
-          contentTypes,
-          title,
-          errorCodes: routeErrorCodes,
-        } = route;
+      const {
+        tags,
+        description,
+        auth,
+        method,
+        accepts,
+        contentTypes,
+        title,
+        errorCodes: routeErrorCodes,
+      } = route;
 
-        const routeDocs = [description];
+      const routeDocs = [description];
 
-        if (alternativePaths.length > 0) {
-          const altPathsText = alternativePaths
-            .map((p) => `\`${p}\``)
-            .join(', ');
+      if (alternativePaths.length > 0) {
+        const altPathsText = alternativePaths.map((p) => `\`${p}\``).join(', ');
 
-          const compatNote = `**Note:** This endpoint is also available at: ${altPathsText} for backwards compatibility.`;
-          routeDocs.push(compatNote);
-        }
+        const compatNote = `**Note:** This endpoint is also available at: ${altPathsText} for backwards compatibility.`;
+        routeDocs.push(compatNote);
+      }
 
-        return {
-          accepts,
-          auth,
-          body: isWebSocket ? null : JSON.parse(await readFileOrNull(body)),
-          contentTypes,
-          description: routeDocs.join('\n\n'),
-          isWebSocket,
-          method,
-          path,
-          query: JSON.parse(await readFileOrNull(query)),
-          response: isWebSocket
-            ? null
-            : JSON.parse(await readFileOrNull(response)),
-          routeErrorCodes,
-          tags,
-          title,
-        };
-      }),
+      return {
+        accepts,
+        auth,
+        body: isWebSocket ? null : JSON.parse(await readFileOrNull(body)),
+        contentTypes,
+        description: routeDocs.join('\n\n'),
+        isWebSocket,
+        method,
+        path,
+        query: JSON.parse(await readFileOrNull(query)),
+        response: isWebSocket
+          ? null
+          : JSON.parse(await readFileOrNull(response)),
+        routeErrorCodes,
+        tags,
+        title,
+      };
+    }),
   );
 
   const paths = routeMetaData
