@@ -30,6 +30,20 @@
 * bump the minor-and-patch group with 5 updates ([#5722](https://github.com/browserless/browserless/issues/5722)) ([fdbeaf6](https://github.com/browserless/browserless/commit/fdbeaf65d76c6b1cab300800c1f02952f2876fd2))
 * bump ubuntu from `d66b366` to `2431ef4` in /docker/base ([#5731](https://github.com/browserless/browserless/issues/5731)) ([5dc4286](https://github.com/browserless/browserless/commit/5dc4286aa8dbae36f98760987228bccd7b2e0850))
 
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `25.19.0`
+- playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `158.0.8127.107` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.45` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.64.4](https://github.com/browserless/browserless/compare/v2.64.3...v2.64.4) (2026-11-25)
 
 
