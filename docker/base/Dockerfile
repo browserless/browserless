@@ -1,6 +1,6 @@
 # Resolute is Ubuntu 26.04. Its codename keeps Dependabot digest refreshes enabled
 # even when digest-only updates for numeric version tags are suppressed.
-FROM ubuntu:resolute@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+FROM ubuntu:resolute@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49
 
 LABEL org.opencontainers.image.source=https://github.com/browserless/browserless
 
