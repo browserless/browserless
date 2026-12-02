@@ -64,6 +64,17 @@ test('updates both pins to the highest stable 26.x numerically, then does nothin
   assert.equal(f.read('.nvmrc'), 'v26.10.10\n');
 });
 
+test('never selects a skipped release', (t) => {
+  const f = fixture(t, 'v26.13.1');
+  assert.equal(f.run([{ version: 'v26.14.0' }]).status, 0);
+  assert.equal(f.read('.nvmrc'), 'v26.13.1\n');
+  assert.equal(
+    f.run([{ version: 'v26.14.0' }, { version: 'v26.14.1' }]).status,
+    0,
+  );
+  assert.equal(f.read('.nvmrc'), 'v26.14.1\n');
+});
+
 test('check accepts matching pins and rejects drift or non-stable pins without changing files', (t) => {
   assert.equal(fixture(t).run().status, 0);
   for (const [nvm, docker] of [

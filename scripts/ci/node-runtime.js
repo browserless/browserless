@@ -16,6 +16,10 @@ assert(
   '.nvmrc must contain only the version and an optional final newline',
 );
 const stable = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+// v26.14.0 can resolve a parallel import() of a module whose graph has a
+// top-level await before that module finishes evaluating, so its exports read
+// as uninitialized. Drop an entry once a later 26.x release fixes it.
+const skipped = new Set(['v26.14.0']);
 assert(stable.test(current), '.nvmrc must pin a stable Node version');
 const dockerPath = 'docker/base/Dockerfile';
 const docker = readFileSync(dockerPath, 'utf8');
@@ -42,7 +46,7 @@ if (process.argv[2] === '--update') {
     );
   assert(versions.length, 'No stable Node 26.x releases found');
   // Numeric collation compares every component, including multi-digit patches.
-  const latest = [current, ...versions]
+  const latest = [current, ...versions.filter((v) => !skipped.has(v))]
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
     .at(-1);
   if (latest !== current) {
