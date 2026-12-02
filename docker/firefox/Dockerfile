@@ -1,4 +1,4 @@
-ARG VERSION=latest
+ARG VERSION=v2.64.4@sha256:dac51006ee13a567b466056a5222a48e1284133f72d01ffc5838b1c93e918db4
 
 # ============================================================
 # Builder stage: compile TypeScript and generate assets.
