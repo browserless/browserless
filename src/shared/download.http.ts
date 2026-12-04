@@ -217,7 +217,12 @@ export default class ChromiumDownloadPostRoute extends BrowserHTTPRoute {
     const handler = functionHandler(
       config,
       logger,
-      {},
+      {
+        connectToken: await this.browserManager().getFunctionConnectToken(
+          req,
+          browser,
+        ),
+      },
       { beforeRun: watchDownloads },
     );
     let functionReturnedAt = 0;

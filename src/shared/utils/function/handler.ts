@@ -34,6 +34,7 @@ interface JSONSchema {
 }
 
 interface HandlerOptions {
+  connectToken?: string | null;
   downloadPath?: string;
   protocolTimeout?: number;
 }
@@ -92,7 +93,10 @@ export default (
     }
 
     const browserID = getFinalPathSegment(privateWSEndpoint)!;
-    const requestToken = getTokenFromRequest(req);
+    const requestToken =
+      options.connectToken === undefined
+        ? getTokenFromRequest(req)
+        : options.connectToken;
     // queryParamsToObject() parses an empty value as a boolean flag, not a
     // string, which fails the connect route's token schema - omit the
     // param entirely rather than send an empty one.
