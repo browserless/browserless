@@ -1,7 +1,9 @@
 import {
+  BrowserManager,
   Browserless,
   ChromiumCDP,
   Config,
+  FileSystem,
   Hooks,
   Metrics,
 } from '@browserless.io/browserless';
@@ -533,6 +535,29 @@ describe('/chromium/download API', function () {
         'No download was started within 30s',
       );
       expect(Date.now() - started).to.be.within(30_000, 40_000);
+    });
+
+    it('leaves no download directory when credential selection rejects', async () => {
+      const config = new Config();
+      const hooks = new Hooks();
+      const browserManager = new (class extends BrowserManager {
+        async getFunctionConnectToken(): Promise<never> {
+          throw new Error('Credential unavailable');
+        }
+      })(config, hooks, new FileSystem(config));
+      browserless = new Browserless({ config, hooks, browserManager });
+      await browserless.start();
+      const downloadsDir = await config.getDownloadsDir();
+      const before = await readdir(downloadsDir);
+
+      const res = await fetch('http://localhost:3000/chromium/download', {
+        body: `export default async () => 'ok'`,
+        headers: { 'content-type': 'application/javascript' },
+        method: 'POST',
+      });
+      expect(res.status).to.equal(500);
+      await res.text();
+      expect(await readdir(downloadsDir)).to.have.members(before);
     });
 
     it('removes the download directory when the function throws', async () => {

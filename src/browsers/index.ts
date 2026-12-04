@@ -33,6 +33,7 @@ import {
   generateDataDir,
   generateScratchDir,
   getFinalPathSegment,
+  getTokenFromRequest,
   makeExternalURL,
   noop,
   parseBooleanParam,
@@ -133,6 +134,15 @@ export class BrowserManager {
       'sdk-orphaned-dirs',
       () => this.orphanedDataDirs.size,
     );
+  }
+
+  /** Selects the credential used by a function or download page to connect. */
+  public async getFunctionConnectToken(
+    req: Request,
+    _browser: BrowserInstance,
+  ): Promise<string | null> {
+    void _browser;
+    return getTokenFromRequest(req);
   }
 
   /**
