@@ -26,6 +26,14 @@ merge Release PR  ──►  release-please creates GitHub Release + tag  vX.Y.Z
 `docker-publish-latest.yml` is unchanged: it still publishes the `latest` Docker
 tag on every push to `main`, independent of versioned releases.
 
+The browser images in each publish run use the newly built base image by its
+multi-architecture index digest, not by looking up the published tag. For standalone
+builds, the six browser Dockerfiles default to a released `VERSION` in `tag@sha256:…`
+form. To refresh those defaults, run `docker buildx imagetools inspect` on the
+intended release of `ghcr.io/browserless/base`, verify the index contains both
+`linux/amd64` and `linux/arm64`, and update all six defaults to that release and
+index digest. PR builds instead pass `VERSION` for the base they build locally.
+
 ## How versioning works
 
 release-please derives the next version and the changelog from
