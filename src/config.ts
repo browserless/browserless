@@ -276,6 +276,10 @@ export class Config extends EventEmitter {
   protected static = process.env.STATIC ?? path.join(__dirname, '..', 'static');
   protected debuggerDir = path.join(this.static, 'debugger');
   protected retries = +(process.env.RETRIES ?? '5');
+  protected clearCrossHostSingletonLock = !!parseEnvVars(
+    false,
+    'CLEAR_CROSS_HOST_SINGLETON_LOCK',
+  );
   protected allowFileProtocol = !!parseEnvVars(false, 'ALLOW_FILE_PROTOCOL');
   protected chromeSandbox = !!parseEnvVars(false, 'CHROME_SANDBOX');
   protected allowGet = !!parseEnvVars(false, 'ALLOW_GET', 'ENABLE_API_GET');
@@ -364,6 +368,22 @@ export class Config extends EventEmitter {
    */
   public getTokenHeader(): string {
     return this.tokenHeader;
+  }
+
+  /**
+   * When true, a persistent userDataDir's SingletonLock is cleared before
+   * launch if it was recorded under a different hostname, recovering from
+   * a container restart that got a new one (#5680). Defaults to false:
+   * a different hostname can just as easily mean a different, still-live
+   * Chrome if multiple containers share one userDataDir over a mounted
+   * volume, and this can't tell the two cases apart, so clearing by
+   * default risks two Chromes writing to the same profile. Only set
+   * CLEAR_CROSS_HOST_SINGLETON_LOCK to the literal string "true" (see
+   * parseEnvVars) once you know this userDataDir is never shared live
+   * across more than one container.
+   */
+  public getClearCrossHostSingletonLock(): boolean {
+    return this.clearCrossHostSingletonLock;
   }
 
   public getDebug(): string {
