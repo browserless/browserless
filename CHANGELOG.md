@@ -23,7 +23,7 @@
 - Chrome: `158.0.8127.107` (amd64 only)
 - Firefox: `159.0`
 - Webkit: `27.2`
-- Edge: `158.0.4370.45` (amd64 only)
+- Edge: `158.0.4370.61` (amd64 only)
 
 <!-- browser-versions:end -->
 
