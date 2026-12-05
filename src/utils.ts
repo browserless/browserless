@@ -344,7 +344,8 @@ export const getTokenFromRequest = (req: Request) => {
   }
   const authHeader = req.headers.authorization;
   const tokenParam = req.parsed.searchParams.get('token');
-  return tokenParam ?? getAuthHeaderToken(authHeader || '');
+  // An empty ?token= carries no credential, so it must not hide the header.
+  return tokenParam || getAuthHeaderToken(authHeader || '');
 };
 
 // NOTE, if proxying request elsewhere, you must re-stream the body again
