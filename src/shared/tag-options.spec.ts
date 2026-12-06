@@ -1,0 +1,201 @@
+import {
+  BadRequest,
+  Config,
+  Forbidden,
+  NetworkRangeSet,
+} from '@browserless.io/browserless';
+import { expect } from 'chai';
+import type { ServerResponse } from 'http';
+import type { BrowserInstance, Logger, Request } from '@browserless.io/browserless';
+
+import ContentRoute from './content.http.js';
+import PdfRoute from './pdf.http.js';
+import ScrapeRoute from './scrape.http.js';
+import ScreenshotRoute from './screenshot.http.js';
+import { validateTagOptions } from './tag-options.js';
+
+const PRIVATE_RANGES: NetworkRangeSet = {
+  ipv4Prefixes: ['127.', '169.254.'],
+  ipv6Prefixes: ['::1', '::ffff:'],
+  protocols: ['ftp://'],
+  hostnames: ['localhost'],
+};
+
+class RestrictedConfig extends Config {
+  public override getBlockedNetworkRanges(): NetworkRangeSet {
+    return PRIVATE_RANGES;
+  }
+}
+
+describe('validateTagOptions', () => {
+  it('allows valid content and url entries', () => {
+    const config = new Config();
+    expect(() =>
+      validateTagOptions(
+        {
+          addStyleTag: [
+            { content: 'body { color: red; }' },
+            { url: 'https://example.com/style.css' },
+          ],
+          addScriptTag: [
+            { content: 'window.ready = true;' },
+            { url: 'https://example.com/app.js' },
+          ],
+        },
+        config,
+      ),
+    ).to.not.throw();
+  });
+
+  it('rejects addStyleTag entries containing a path option', () => {
+    const config = new Config();
+    expect(() =>
+      validateTagOptions(
+        { addStyleTag: [{ path: '/etc/passwd' }] },
+        config,
+      ),
+    ).to.throw(BadRequest, '"path" option is not allowed in "addStyleTag".');
+  });
+
+  it('rejects addScriptTag entries containing a path option', () => {
+    const config = new Config();
+    expect(() =>
+      validateTagOptions(
+        { addScriptTag: [{ path: '/etc/passwd' }] },
+        config,
+      ),
+    ).to.throw(BadRequest, '"path" option is not allowed in "addScriptTag".');
+  });
+
+  it('rejects empty string path values as well', () => {
+    const config = new Config();
+    expect(() =>
+      validateTagOptions({ addStyleTag: [{ path: '' }] }, config),
+    ).to.throw(BadRequest);
+    expect(() =>
+      validateTagOptions({ addScriptTag: [{ path: '' }] }, config),
+    ).to.throw(BadRequest);
+  });
+
+  it('blocks file:// URLs in addStyleTag and addScriptTag when ALLOW_FILE_PROTOCOL is false', () => {
+    const config = new Config();
+    config.setAllowFileProtocol(false);
+
+    expect(() =>
+      validateTagOptions(
+        { addStyleTag: [{ url: 'file:///etc/passwd' }] },
+        config,
+      ),
+    ).to.throw(Forbidden);
+
+    expect(() =>
+      validateTagOptions(
+        { addScriptTag: [{ url: 'file:///etc/passwd' }] },
+        config,
+      ),
+    ).to.throw(Forbidden);
+  });
+
+  it('allows file:// URLs in tag url entries when ALLOW_FILE_PROTOCOL is true', () => {
+    const config = new Config();
+    config.setAllowFileProtocol(true);
+
+    expect(() =>
+      validateTagOptions(
+        {
+          addStyleTag: [{ url: 'file:///tmp/style.css' }],
+          addScriptTag: [{ url: 'file:///tmp/script.js' }],
+        },
+        config,
+      ),
+    ).to.not.throw();
+  });
+
+  it('blocks private network range URLs in addStyleTag and addScriptTag', () => {
+    const config = new RestrictedConfig();
+
+    expect(() =>
+      validateTagOptions(
+        { addStyleTag: [{ url: 'http://169.254.169.254/latest/meta-data/' }] },
+        config,
+      ),
+    ).to.throw(Forbidden);
+
+    expect(() =>
+      validateTagOptions(
+        { addScriptTag: [{ url: 'http://127.0.0.1:8080/internal.js' }] },
+        config,
+      ),
+    ).to.throw(Forbidden);
+  });
+});
+
+describe('REST routes reject addStyleTag/addScriptTag path before launching a page', () => {
+  const routes = [
+    { name: 'content', Route: ContentRoute, extraBody: {} },
+    { name: 'pdf', Route: PdfRoute, extraBody: {} },
+    { name: 'screenshot', Route: ScreenshotRoute, extraBody: {} },
+    {
+      name: 'scrape',
+      Route: ScrapeRoute,
+      extraBody: { elements: [{ selector: 'body' }] },
+    },
+  ];
+
+  for (const { name, Route, extraBody } of routes) {
+    for (const field of ['addStyleTag', 'addScriptTag'] as const) {
+      it(`${name} route rejects ${field}[].path with BadRequest before calling browser.newPage()`, async () => {
+        const route = new Route(
+          undefined as never,
+          config,
+          undefined as never,
+          undefined as never,
+          undefined as never,
+          null,
+          undefined as never,
+        );
+        const config = new Config();
+        let newPageCalled = false;
+
+        const fakeBrowser = {
+          getConfig: () => config,
+          newPage: async () => {
+            newPageCalled = true;
+            throw new Error('newPage should not be called');
+          },
+        } as unknown as BrowserInstance;
+
+        const fakeReq = {
+          headers: { accept: '*/*' },
+          body: {
+            html: '<html><body>hi</body></html>',
+            [field]: [{ path: '/etc/passwd' }],
+            ...extraBody,
+          },
+        } as unknown as Request;
+
+        const fakeRes = {
+          setHeader: () => fakeRes,
+        } as unknown as ServerResponse;
+
+        const fakeLogger = {
+          debug: () => {},
+          info: () => {},
+          warn: () => {},
+          error: () => {},
+          trace: () => {},
+        } as unknown as Logger;
+
+        let caught: unknown;
+        try {
+          await route.handler(fakeReq, fakeRes, fakeLogger, fakeBrowser);
+        } catch (err) {
+          caught = err;
+        }
+
+        expect(caught).to.be.instanceOf(BadRequest);
+        expect(newPageCalled).to.equal(false);
+      });
+    }
+  }
+});
