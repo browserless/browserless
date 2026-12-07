@@ -237,7 +237,7 @@ describe('validateTagOptions', () => {
           html: [
             '<html><head>',
             '<title><base href="http://169.254.169.254/"></title>',
-            '<meta content="<base href='http://127.0.0.1/'>">',
+            `<meta content="<base href='http://127.0.0.1/'>">`,
             '<template><base href="http://169.254.169.254/"></template>',
             '<base href="https://example.com/app/">',
             '</head><body>',
