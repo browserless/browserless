@@ -163,6 +163,45 @@ describe('validateTagOptions', () => {
       ),
     ).to.throw(Forbidden);
   });
+
+  it('resolves document-relative tag URLs against the first <base href> in HTML-only requests', () => {
+    const config = new RestrictedConfig();
+    config.setAllowFileProtocol(false);
+
+    // Allowed relative path resolved against first <base href> (skipping comments and target-only <base>)
+    expect(() =>
+      validateTagOptions(
+        {
+          html: '<!-- <base href="http://169.254.169.254/"> --><head><base target="_blank"><base href="https://example.com/app/"><base href="http://127.0.0.1/"></head>',
+          addStyleTag: [{ url: 'styles/main.css' }],
+          addScriptTag: [{ url: '/js/app.js' }],
+        },
+        config,
+      ),
+    ).to.not.throw();
+
+    // Blocked private network range via <base href>
+    expect(() =>
+      validateTagOptions(
+        {
+          html: '<html><head><base href="http://169.254.169.254/latest/"></head></html>',
+          addStyleTag: [{ url: 'meta-data/' }],
+        },
+        config,
+      ),
+    ).to.throw(Forbidden);
+
+    // Blocked file:// scheme via <base href> when ALLOW_FILE_PROTOCOL is false
+    expect(() =>
+      validateTagOptions(
+        {
+          html: '<html><head><base href="file:///etc/"></head></html>',
+          addScriptTag: [{ url: 'passwd' }],
+        },
+        config,
+      ),
+    ).to.throw(Forbidden);
+  });
 });
 
 describe('REST routes reject addStyleTag/addScriptTag path before launching a page', () => {

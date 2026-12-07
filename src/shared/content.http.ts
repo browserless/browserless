@@ -139,7 +139,7 @@ export default class ChromiumContentPostRoute extends BrowserHTTPRoute {
       config.getBlockedURLPatterns(),
       config.getBlockedNetworkRanges(),
     );
-    validateTagOptions({ addScriptTag, addStyleTag, url }, config);
+    validateTagOptions({ addScriptTag, addStyleTag, html, url }, config);
 
     const page = (await browser.newPage()) as UnwrapPromise<
       ReturnType<ChromiumCDP['newPage']>
