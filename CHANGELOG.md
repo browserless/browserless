@@ -20,7 +20,7 @@
 
 ### Supported Libraries & Browsers
 
-- puppeteer-core: `25.19.0`
+- puppeteer-core: `26.0.0`
 - playwright-core: `1.65.1`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
 - Chromium: `159.0.8154.6`
 - Chrome: `158.0.8127.107` (amd64 only)
