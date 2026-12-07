@@ -202,6 +202,65 @@ describe('validateTagOptions', () => {
       ),
     ).to.throw(Forbidden);
   });
+
+  it('decodes HTML5 named entities (such as &period; and &sol;) in <base href>', () => {
+    const config = new RestrictedConfig();
+    config.setAllowFileProtocol(false);
+
+    expect(() =>
+      validateTagOptions(
+        {
+          html: '<html><head><base href="http://169&period;254&period;169&period;254/latest/"></head></html>',
+          addStyleTag: [{ url: 'meta-data/' }],
+        },
+        config,
+      ),
+    ).to.throw(Forbidden);
+
+    expect(() =>
+      validateTagOptions(
+        {
+          html: '<html><head><base href="file&colon;&sol;&sol;&sol;etc&sol;"></head></html>',
+          addScriptTag: [{ url: 'passwd' }],
+        },
+        config,
+      ),
+    ).to.throw(Forbidden);
+  });
+
+  it('ignores <base>-like text inside textarea, title, template, and quoted attributes', () => {
+    const config = new RestrictedConfig();
+
+    expect(() =>
+      validateTagOptions(
+        {
+          html: [
+            '<html><head>',
+            '<title><base href="http://169.254.169.254/"></title>',
+            '<meta content="<base href='http://127.0.0.1/'>">',
+            '<template><base href="http://169.254.169.254/"></template>',
+            '<base href="https://example.com/app/">',
+            '</head><body>',
+            '<textarea><base href="http://169.254.169.254/"></textarea>',
+            '</body></html>',
+          ].join(''),
+          addStyleTag: [{ url: 'styles/main.css' }],
+        },
+        config,
+      ),
+    ).to.not.throw();
+
+    // A real <base> with '>' inside an earlier quoted attribute must still be detected and blocked
+    expect(() =>
+      validateTagOptions(
+        {
+          html: '<html><head><textarea><base href="https://example.com/"></textarea><base title="a>b" href="http://169.254.169.254/latest/"></head></html>',
+          addStyleTag: [{ url: 'meta-data/' }],
+        },
+        config,
+      ),
+    ).to.throw(Forbidden);
+  });
 });
 
 describe('REST routes reject addStyleTag/addScriptTag path before launching a page', () => {
