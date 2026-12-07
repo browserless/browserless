@@ -151,7 +151,7 @@ export default class ChromiumPDFPostRoute extends BrowserHTTPRoute {
       config.getBlockedURLPatterns(),
       config.getBlockedNetworkRanges(),
     );
-    validateTagOptions({ addScriptTag, addStyleTag }, config);
+    validateTagOptions({ addScriptTag, addStyleTag, url }, config);
 
     const page = (await browser.newPage()) as UnwrapPromise<
       ReturnType<ChromiumCDP['newPage']>

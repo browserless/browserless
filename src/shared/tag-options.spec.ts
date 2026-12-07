@@ -128,6 +128,41 @@ describe('validateTagOptions', () => {
       ),
     ).to.throw(Forbidden);
   });
+
+  it('resolves document-relative tag URLs against body.url before checking blocklists', () => {
+    const config = new RestrictedConfig();
+
+    expect(() =>
+      validateTagOptions(
+        {
+          url: 'https://example.com/docs/page',
+          addStyleTag: [{ url: '/assets/app.css' }, { url: './theme.css' }],
+          addScriptTag: [{ url: '../js/app.js' }],
+        },
+        config,
+      ),
+    ).to.not.throw();
+
+    expect(() =>
+      validateTagOptions(
+        {
+          url: 'https://example.com/docs/page',
+          addStyleTag: [{ url: '//169.254.169.254/latest/meta-data/' }],
+        },
+        config,
+      ),
+    ).to.throw(Forbidden);
+
+    expect(() =>
+      validateTagOptions(
+        {
+          url: 'https://example.com/docs/page',
+          addScriptTag: [{ url: '//127.0.0.1:8080/internal.js' }],
+        },
+        config,
+      ),
+    ).to.throw(Forbidden);
+  });
 });
 
 describe('REST routes reject addStyleTag/addScriptTag path before launching a page', () => {
@@ -145,6 +180,7 @@ describe('REST routes reject addStyleTag/addScriptTag path before launching a pa
   for (const { name, Route, extraBody } of routes) {
     for (const field of ['addStyleTag', 'addScriptTag'] as const) {
       it(`${name} route rejects ${field}[].path with BadRequest before calling browser.newPage()`, async () => {
+        const config = new Config();
         const route = new Route(
           undefined as never,
           config,
@@ -154,7 +190,6 @@ describe('REST routes reject addStyleTag/addScriptTag path before launching a pa
           null,
           undefined as never,
         );
-        const config = new Config();
         let newPageCalled = false;
 
         const fakeBrowser = {
