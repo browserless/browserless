@@ -5,10 +5,12 @@ import {
   Config,
   FileSystem,
   Hooks,
+  Logger,
   Metrics,
 } from '@browserless.io/browserless';
 import { expect } from 'chai';
 import { AddressInfo, createServer } from 'net';
+import Sinon from 'sinon';
 
 describe('/chromium/function API', function () {
   let browserless: Browserless;
@@ -61,26 +63,35 @@ describe('/chromium/function API', function () {
       browserless = new Browserless({ config, hooks, browserManager });
       await browserless.start();
 
-      const response = await fetch(
-        `http://localhost:${port}/chromium/${route}?token=request-credential`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/javascript' },
-          body:
-            route === 'function'
-              ? `export default async () => 'ok'`
-              : `export default async ({ page }) => page.evaluate(() => {
+      const trace = Sinon.spy(Logger.prototype, 'trace');
+      try {
+        const response = await fetch(
+          `http://localhost:${port}/chromium/${route}?token=request-credential`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/javascript' },
+            body:
+              route === 'function'
+                ? `export default async () => 'ok'`
+                : `export default async ({ page }) => page.evaluate(() => {
                 const anchor = document.createElement('a');
                 anchor.href = 'data:text/plain,ok';
                 anchor.download = 'result.txt';
                 document.body.append(anchor);
                 anchor.click();
               })`,
-        },
-      );
-      expect(response.status).to.equal(200);
-      expect((await response.text()).trim()).to.equal('ok');
-      expect(credentials).to.deep.equal([credential]);
+          },
+        );
+        expect(response.status).to.equal(200);
+        expect((await response.text()).trim()).to.equal('ok');
+        expect(credentials).to.deep.equal([credential]);
+        const messages = trace.args.flat().join('\n');
+        expect(messages).to.include('/function.js: executing puppeteer code.');
+        expect(messages).not.to.include(credential);
+        expect(messages).not.to.include(encodeURIComponent(credential));
+      } finally {
+        trace.restore();
+      }
     });
   }
 
