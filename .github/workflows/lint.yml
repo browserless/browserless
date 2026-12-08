@@ -13,6 +13,25 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Check Docker base image pins
+        run: |
+          check_from() {
+            local file="$1" expected="$2" from
+            from=$(grep -Ei '^[[:space:]]*from[[:space:]]' "$file")
+            if [[ -z "$from" ]] || grep -qEv "$expected" <<< "$from"; then
+              echo "::error file=$file::Expected all FROM instructions to use a pinned base"
+              return 1
+            fi
+          }
+          check_from docker/base/Dockerfile '^FROM ubuntu:[^ @]+@sha256:[0-9a-f]{64}$'
+          for browser in chrome chromium edge firefox multi webkit; do
+            file="docker/$browser/Dockerfile"
+            if ! grep -qEx 'ARG VERSION=v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}' "$file"; then
+              echo "::error file=$file::Expected VERSION to default to a released tag and digest"
+              exit 1
+            fi
+            check_from "$file" '^FROM ghcr\.io/browserless/base:[$]VERSION( AS builder)?$'
+          done
       - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc

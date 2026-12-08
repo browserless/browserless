@@ -23,10 +23,7 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: >-
-          Tag to publish the images under (e.g. "latest" or "v2.50.1"). Also
-          used as the VERSION build-arg, i.e. which ghcr.io/browserless/base
-          tag the browser images build FROM.
+        description: Tag to publish the images under (e.g. "latest" or "v2.50.1").
         required: true
         type: string
       node_version:
@@ -123,8 +120,7 @@ jobs:
 
   # ============================================================
   # Stage 1b: merge the per-arch base digests into a single tagged
-  # manifest list. Browser images build FROM this tag, so it must
-  # exist before stage 2 starts.
+  # manifest list and hand its digest to the browser builds.
   # ============================================================
   base-merge:
     name: Merge base manifest
@@ -134,6 +130,8 @@ jobs:
       packages: write
     timeout-minutes: 15
     needs: base-build
+    outputs:
+      version: ${{ steps.merge.outputs.version }}
     # TAG is passed via env rather than interpolated into run: scripts to avoid
     # template/shell injection from the caller-supplied tag.
     env:
@@ -154,14 +152,16 @@ jobs:
           password: ${{ github.token }}
 
       - name: Create and push base manifest list
+        id: merge
         working-directory: ${{ runner.temp }}/digests
         run: |
+          metadata="${RUNNER_TEMP}/base-manifest.json"
           # shellcheck disable=SC2046  # intentional word-splitting: one arg per digest
-          docker buildx imagetools create -t "${BASE_IMAGE}:${TAG}" \
+          docker buildx imagetools create --metadata-file "$metadata" -t "${BASE_IMAGE}:${TAG}" \
             $(printf "${BASE_IMAGE}@sha256:%s " *)
-
-      - name: Inspect base manifest
-        run: docker buildx imagetools inspect "${BASE_IMAGE}:${TAG}"
+          digest=$(jq -er '."containerimage.descriptor".digest | select(test("^sha256:[0-9a-f]{64}$"))' "$metadata")
+          docker buildx imagetools inspect "${BASE_IMAGE}@${digest}"
+          echo "version=${TAG}@${digest}" >> "$GITHUB_OUTPUT"
 
   # ============================================================
   # Stage 2: build each browser image on its native runner and push
@@ -325,11 +325,11 @@ jobs:
           # Pull the published base and rerun browser dependency installs.
           pull: true
           no-cache: true
-          # VERSION selects which base tag to build FROM (== the publish tag).
+          # Use the index produced by this run, even if the publish tag moves.
           # `extra` carries INSTALL_WEBKIT_VERSIONS for webkit/multi; it is a
           # blank line for the other images and ignored by build-push-action.
           build-args: |
-            VERSION=${{ inputs.tag }}
+            VERSION=${{ needs.base-merge.outputs.version }}
             ${{ matrix.extra }}
           outputs: type=image,name=ghcr.io/browserless/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
 
