@@ -327,6 +327,17 @@ describe('Request Shimming', () => {
       expect(withHeader.headers['x-browserless-token']).to.equal('abcde');
     });
 
+    it('strips an empty token parameter and leaves the header alone', () => {
+      const request = {
+        url: '/sessions?token=&x=1',
+        headers: { authorization: 'Bearer abc' },
+      } as unknown as http.IncomingMessage & { queryToken?: string };
+
+      expect(moveTokenToHeader(request)).to.equal('/sessions?x=1');
+      expect(request.headers.authorization).to.equal('Bearer abc');
+      expect(request.queryToken).to.be.undefined;
+    });
+
     it('does not set queryToken when no token was supplied in the query', () => {
       const request = {
         url: '/debugger/',
