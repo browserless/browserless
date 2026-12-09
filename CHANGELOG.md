@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.66.0](https://github.com/browserless/browserless/compare/v2.65.2...v2.66.0) (2026-12-09)
+
+
+### Features
+
+* let the browser manager choose the function page's connect credential ([#5739](https://github.com/browserless/browserless/issues/5739)) ([dd3b319](https://github.com/browserless/browserless/commit/dd3b319ee29cdbe997f22f29f3366171cb53818c))
+
 ## [2.65.2](https://github.com/browserless/browserless/compare/v2.65.1...v2.65.2) (2026-12-09)
 
 
