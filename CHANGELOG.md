@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.66.0](https://github.com/browserless/browserless/compare/v2.65.2...v2.66.0) (2026-12-09)
+
+
+### Features
+
+* let the browser manager choose the function page's connect credential ([#5739](https://github.com/browserless/browserless/issues/5739)) ([dd3b319](https://github.com/browserless/browserless/commit/dd3b319ee29cdbe997f22f29f3366171cb53818c))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `26.0.0`
+- playwright-core: `1.65.2`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `159.0.8154.58` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.61` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.65.2](https://github.com/browserless/browserless/compare/v2.65.1...v2.65.2) (2026-12-09)
 
 
