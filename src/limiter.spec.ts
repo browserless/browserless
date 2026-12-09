@@ -510,6 +510,7 @@ describe(`Limiter`, () => {
     config.setTimeout(-1);
 
     const limiter = new Limiter(config, metrics, monitoring, webHooks, hooks);
+    expect(limiter.timeout).to.equal(0);
     const handler = () => new Promise((r) => setTimeout(r, 20));
     const timeout = spy();
     const job = limiter.limit(handler, noop, timeout, noop);
