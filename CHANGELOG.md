@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.65.2](https://github.com/browserless/browserless/compare/v2.65.1...v2.65.2) (2026-12-09)
+
+
+### Build System & Runtime
+
+* bump Node to v26.15.0 and align CI npm ([#5750](https://github.com/browserless/browserless/issues/5750)) ([0a0a03c](https://github.com/browserless/browserless/commit/0a0a03cdcfba54a9214ae57a23cd6fed925cdb0c))
+* bump systeminformation from 5.33.31 to 5.33.32 in the minor-and-patch group ([#5748](https://github.com/browserless/browserless/issues/5748)) ([ecab9de](https://github.com/browserless/browserless/commit/ecab9de6e3973c97817f0f033dfabe8b6340c162))
+* pin browser base image digests ([#5732](https://github.com/browserless/browserless/issues/5732)) ([5d3607c](https://github.com/browserless/browserless/commit/5d3607c2cbddc7745746842346e7385108dfc3d1))
+
 ## [2.65.1](https://github.com/browserless/browserless/compare/v2.65.0...v2.65.1) (2026-12-07)
 
 
