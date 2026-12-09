@@ -9,6 +9,20 @@
 * bump systeminformation from 5.33.31 to 5.33.32 in the minor-and-patch group ([#5748](https://github.com/browserless/browserless/issues/5748)) ([ecab9de](https://github.com/browserless/browserless/commit/ecab9de6e3973c97817f0f033dfabe8b6340c162))
 * pin browser base image digests ([#5732](https://github.com/browserless/browserless/issues/5732)) ([5d3607c](https://github.com/browserless/browserless/commit/5d3607c2cbddc7745746842346e7385108dfc3d1))
 
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `26.0.0`
+- playwright-core: `1.65.2`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `159.0.8154.58` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.61` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.65.1](https://github.com/browserless/browserless/compare/v2.65.0...v2.65.1) (2026-12-07)
 
 
