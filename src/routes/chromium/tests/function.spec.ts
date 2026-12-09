@@ -1,5 +1,16 @@
-import { Browserless, Config, Metrics } from '@browserless.io/browserless';
+import {
+  BeforeRequest,
+  BrowserManager,
+  Browserless,
+  Config,
+  FileSystem,
+  Hooks,
+  Logger,
+  Metrics,
+} from '@browserless.io/browserless';
 import { expect } from 'chai';
+import { AddressInfo, createServer } from 'net';
+import Sinon from 'sinon';
 
 describe('/chromium/function API', function () {
   let browserless: Browserless;
@@ -15,6 +26,74 @@ describe('/chromium/function API', function () {
   afterEach(async () => {
     await browserless.stop();
   });
+
+  for (const [route, override, credential] of [
+    ['function', false, 'request-credential'],
+    ['function', true, 'runner+credential'],
+    ['download', true, 'runner+credential'],
+  ] as const) {
+    it(`uses the ${override ? 'manager-provided' : 'default'} connect credential for /${route}`, async () => {
+      const reservation = createServer();
+      await new Promise<void>((resolve) => reservation.listen(0, resolve));
+      const { port } = reservation.address() as AddressInfo;
+      await new Promise<void>((resolve) => reservation.close(() => resolve()));
+      const config = new Config();
+      config.setPort(port);
+      if (!override) config.setToken('request-credential');
+
+      const credentials: (string | undefined)[] = [];
+      const hooks = new (class extends Hooks {
+        async before(args: BeforeRequest) {
+          const url = new URL(args.req.url ?? '', 'http://localhost');
+          if (url.pathname.startsWith('/function/connect/')) {
+            credentials.push(
+              args.req.headers.authorization?.slice('Bearer '.length),
+            );
+          }
+          return super.before(args);
+        }
+      })();
+      const browserManager = override
+        ? new (class extends BrowserManager {
+            async getFunctionConnectToken() {
+              return 'runner+credential';
+            }
+          })(config, hooks, new FileSystem(config))
+        : undefined;
+      browserless = new Browserless({ config, hooks, browserManager });
+      await browserless.start();
+
+      const trace = Sinon.spy(Logger.prototype, 'trace');
+      try {
+        const response = await fetch(
+          `http://localhost:${port}/chromium/${route}?token=request-credential`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/javascript' },
+            body:
+              route === 'function'
+                ? `export default async () => 'ok'`
+                : `export default async ({ page }) => page.evaluate(() => {
+                const anchor = document.createElement('a');
+                anchor.href = 'data:text/plain,ok';
+                anchor.download = 'result.txt';
+                document.body.append(anchor);
+                anchor.click();
+              })`,
+          },
+        );
+        expect(response.status).to.equal(200);
+        expect((await response.text()).trim()).to.equal('ok');
+        expect(credentials).to.deep.equal([credential]);
+        const messages = trace.args.flat().join('\n');
+        expect(messages).to.include('/function.js: executing puppeteer code.');
+        expect(messages).not.to.include(credential);
+        expect(messages).not.to.include(encodeURIComponent(credential));
+      } finally {
+        trace.restore();
+      }
+    });
+  }
 
   it('runs functions', async () => {
     const config = new Config();

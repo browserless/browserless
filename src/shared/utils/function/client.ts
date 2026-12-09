@@ -115,7 +115,6 @@ export class FunctionRunner {
       protocolTimeout?: number;
     };
   }) {
-    console.log(`/function.js: Got endpoint: "${data.browserWSEndpoint}"`);
     const { browserWSEndpoint, code, context, options } = data;
     const connectionTransport = await BrowserWebSocketTransport.create(
       browserWSEndpoint,

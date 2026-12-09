@@ -93,6 +93,10 @@ export default class ChromiumDownloadPostRoute extends BrowserHTTPRoute {
     browser: BrowserInstance,
   ): Promise<void> {
     const config = this.config();
+    const connectToken = await this.browserManager().getFunctionConnectToken(
+      req,
+      browser,
+    );
     const downloadPath = path.join(
       await config.getDownloadsDir(),
       `.browserless.download.${id()}`,
@@ -217,7 +221,7 @@ export default class ChromiumDownloadPostRoute extends BrowserHTTPRoute {
     const handler = functionHandler(
       config,
       logger,
-      {},
+      { connectToken },
       { beforeRun: watchDownloads },
     );
     let functionReturnedAt = 0;
