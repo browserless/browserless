@@ -5,6 +5,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const MARKER = '<!-- browserless-chrome-coverage -->';
+export const COVERAGE_COMMENT_AUTHOR = 'github-actions[bot]';
 
 const METRICS = ['lines', 'statements', 'functions', 'branches'];
 
@@ -77,7 +78,12 @@ export const coverageCommentBody = (summary, { runUrl, sha } = {}) => {
 };
 
 export const findCoverageComment = (comments) =>
-  comments.find((comment) => comment?.body?.includes(MARKER));
+  comments.find(
+    (comment) =>
+      comment?.user?.login === COVERAGE_COMMENT_AUTHOR &&
+      typeof comment?.body === 'string' &&
+      comment.body.includes(MARKER),
+  );
 
 const api = async (pathname, { method = 'GET', body, token }) => {
   const root = process.env.GITHUB_API_URL ?? 'https://api.github.com';
@@ -137,6 +143,7 @@ export const main = async () => {
   });
 
   const comments = [];
+  let searchComplete = false;
   for (let page = 1; page <= 10; page += 1) {
     const response = await api(
       `/repos/${repository}/issues/${pr}/comments?per_page=100&page=${page}`,
@@ -152,11 +159,23 @@ export const main = async () => {
       );
     }
     const batch = await response.json();
+    if (!Array.isArray(batch)) {
+      throw new Error('Comment list was not an array');
+    }
     comments.push(...batch);
-    if (!Array.isArray(batch) || batch.length < 100) break;
+    if (batch.length < 100) {
+      searchComplete = true;
+      break;
+    }
   }
 
   const existing = findCoverageComment(comments);
+  if (!existing && !searchComplete) {
+    skip(
+      'Coverage comment search did not reach the last page; not creating another comment.',
+    );
+    return;
+  }
   const response = existing
     ? await api(`/repos/${repository}/issues/comments/${existing.id}`, {
         method: 'PATCH',

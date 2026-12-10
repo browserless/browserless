@@ -145,6 +145,9 @@ jobs:
     name: Coverage comment
     needs: Test
     if: always() && needs.Test.result != 'cancelled'
+    concurrency:
+      group: chrome-coverage-comment-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-26.04
     permissions:
       contents: read

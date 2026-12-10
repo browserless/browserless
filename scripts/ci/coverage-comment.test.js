@@ -61,13 +61,18 @@ test('comment body has one marker, totals, and a collapsed per-file table', () =
   assert.equal(displayPath('/usr/src/app/src/utils.ts'), 'src/utils.ts');
 });
 
-test('finds an existing comment by the hidden marker', () => {
+test('finds an existing comment by the hidden marker and bot author', () => {
+  const bot = { login: 'github-actions[bot]' };
   const comments = [
-    { id: 1, body: 'hello' },
-    { id: 2, body: `${MARKER}\n### Chrome amd64 coverage` },
+    { id: 1, user: { login: 'someone' }, body: `${MARKER}\nquoted` },
+    { id: 2, user: bot, body: `${MARKER}\n### Chrome amd64 coverage` },
   ];
   assert.equal(findCoverageComment(comments)?.id, 2);
-  assert.equal(findCoverageComment([{ body: 'nope' }]), undefined);
+  assert.equal(
+    findCoverageComment([{ user: { login: 'someone' }, body: MARKER }]),
+    undefined,
+  );
+  assert.equal(findCoverageComment([{ user: bot, body: 'nope' }]), undefined);
 });
 
 test('skips fork pull requests and missing reports without calling GitHub', () => {
