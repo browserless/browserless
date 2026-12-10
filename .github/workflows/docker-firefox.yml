@@ -39,9 +39,22 @@ jobs:
           command: docker build --build-arg VERSION="$NODE_VERSION" -f ./docker/firefox/Dockerfile -t ghcr.io/browserless/firefox:"$NODE_VERSION" .
 
       - name: Test the Firefox image
+        id: test
         uses: nick-fields/retry@v4.0.0
         with:
-          timeout_minutes: 10
+          timeout_minutes: 15
           max_attempts: 5
           retry_wait_seconds: 30
-          command: docker run --ipc=host -e CI=true --entrypoint ./scripts/test.sh ghcr.io/browserless/firefox:"$NODE_VERSION"
+          command: bash scripts/ci/run-covered-tests.sh "ghcr.io/browserless/firefox:$NODE_VERSION"
+
+      - name: Summarize coverage
+        if: steps.test.outcome == 'success'
+        run: node scripts/ci/coverage-step-summary.js
+
+      - name: Upload coverage report
+        if: steps.test.outcome == 'success'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-firefox
+          path: ${{ runner.temp }}/coverage
+          if-no-files-found: warn

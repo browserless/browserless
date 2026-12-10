@@ -150,7 +150,7 @@ npx mocha build/src/routes/chromium/tests/pdf.spec.js
 npm run coverage
 ```
 
-`tsconfig.json` does not emit source maps, so `npm run build` (the Docker image and the published package) stays free of `.map` files. Test builds and `npm run coverage` use `tsconfig.coverage.json`. CI sets `COVERAGE=1` only for the Chrome `linux/amd64` leg. The runtime image has neither `src/` nor that tsconfig, so the workflow bind-mounts both and `scripts/test.sh` emits maps in the container. The job summary, the reused pull-request comment, and the `coverage-report` artifact are the same report. The artifact includes `lcov.info` from c8's `lcov` reporter on that single run. Retries replace the report directory and do not append a second summary or a second comment.
+`tsconfig.json` does not emit source maps, so `npm run build` (the Docker image and the published package) stays free of `.map` files. Test builds and `npm run coverage` use `tsconfig.coverage.json`. CI sets `COVERAGE=1` on every browser test leg. The runtime image does not contain `src/`, so each leg bind-mounts it and overlays source maps onto JavaScript the image already shipped (`scripts/ci/run-covered-tests.sh`). Maps are compiled next to `build/` so their relative paths stay `../src/...`. Each leg's artifact is `coverage-<leg>` and includes `lcov.info`, `coverage-summary.json`, and `mocha-timing.json`. `pr-checks.yml` merges those lcov files into one comment (marker `<!-- browserless-chrome-coverage -->`) and uploads `coverage-merged`. `pull-requests: write` is only on that comment job. Retries replace a leg's report directory and do not add a second comment.
 
 ## Code Style
 

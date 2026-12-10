@@ -72,39 +72,40 @@ test('c8 excludes specs and build scripts and does not set a threshold', async (
   assert.doesNotMatch(pkg.scripts.coverage, /--check-coverage|--100\b/);
 });
 
-test('Chrome amd64 CI collects a report without a second summary on retry', async () => {
-  const workflow = await read('.github/workflows/docker-chrome.yml');
+test('every browser leg uploads coverage and one comment job merges it', async () => {
+  const runner = await read('scripts/ci/run-covered-tests.sh');
   const caller = await read('.github/workflows/pr-checks.yml');
-  const retryAt = workflow.indexOf('name: Test the Chrome image');
-  const summarizeAt = workflow.indexOf('name: Summarize coverage');
-  assert.ok(retryAt > 0 && summarizeAt > retryAt);
-  const retryBlock = workflow.slice(retryAt, summarizeAt);
-
-  assert.doesNotMatch(workflow, /actions: write/);
-  assert.match(workflow, /pull-requests: write/);
-  assert.match(workflow, /persist-credentials: false/);
-  assert.match(workflow, /USER blessuser|blessuser/);
-  assert.match(retryBlock, /chmod 777 "\$coverage_dir"/);
-  assert.match(retryBlock, /-e COVERAGE=1/);
-  assert.match(retryBlock, /-e COVERAGE_DIR=\/coverage/);
-  assert.match(retryBlock, /-v "\$coverage_dir:\/coverage"/);
-  assert.match(
-    retryBlock,
-    /docker run --ipc=host -e CI=true --entrypoint \.\/scripts\/test\.sh ghcr\.io\/browserless\/chrome:"\$NODE_VERSION"/,
-  );
-  assert.doesNotMatch(retryBlock, /GITHUB_STEP_SUMMARY/);
-  assert.match(
-    workflow,
-    /if: always\(\) && matrix\.platform == 'linux\/amd64'/,
-  );
-  assert.match(workflow, /uses: actions\/upload-artifact@v7\.0\.2/);
-  assert.match(workflow, /uses: actions\/download-artifact@v8\.0\.2/);
-  assert.match(workflow, /name: coverage-report/);
-  assert.match(workflow, /browserless-chrome-coverage|coverage-comment\.js/);
-  assert.doesNotMatch(workflow, /check-coverage|--lines\b/);
+  const chrome = await read('.github/workflows/docker-chrome.yml');
+  for (const file of [
+    '.github/workflows/docker-chrome.yml',
+    '.github/workflows/docker-chromium.yml',
+    '.github/workflows/docker-edge.yml',
+    '.github/workflows/docker-firefox.yml',
+    '.github/workflows/docker-webkit.yml',
+    '.github/workflows/docker-multi.yml',
+  ]) {
+    const workflow = await read(file);
+    assert.match(workflow, /run-covered-tests\.sh/);
+    assert.match(workflow, /actions\/upload-artifact@v7\.0\.2/);
+    assert.doesNotMatch(workflow, /actions: write/);
+    assert.doesNotMatch(workflow, /pull-requests: write/);
+  }
+  assert.match(runner, /chmod 777 "\$coverage_dir"/);
+  assert.match(runner, /-e COVERAGE=1/);
+  assert.match(runner, /-e COVERAGE_DIR=\/coverage/);
+  assert.match(runner, /-v "\$coverage_dir:\/coverage"/);
+  assert.match(runner, /blessuser/);
+  assert.match(chrome, /coverage-chrome-/);
+  assert.match(caller, /test-chromium/);
+  assert.match(caller, /needs:[\s\S]*test-multi/);
+  assert.match(caller, /pull-requests: write/);
+  assert.match(caller, /actions\/download-artifact@v8\.0\.2/);
+  assert.match(caller, /name: coverage-merged/);
   assert.doesNotMatch(caller, /actions: write/);
-  assert.match(
-    caller,
-    /test-chrome:[\s\S]*?pull-requests: write[\s\S]*?docker-chrome\.yml/,
+  const commentJob = caller.slice(caller.indexOf('coverage-comment:'));
+  assert.match(commentJob, /pull-requests: write/);
+  assert.doesNotMatch(
+    caller.slice(0, caller.indexOf('coverage-comment:')),
+    /pull-requests: write/,
   );
 });

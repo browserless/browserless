@@ -48,13 +48,17 @@ if [ "${COVERAGE:-}" = "1" ]; then
   # Excludes are in package.json "c8". An exclude flag would replace c8's
   # defaults. There is no coverage threshold.
   # V8 dumps go to /tmp so the reports directory only contains the report.
+  # The timing reporter still prints Mocha's spec output.
+  export MOCHA_TIMING_FILE="${COVERAGE_DIR:-coverage}/mocha-timing.json"
   ./node_modules/.bin/c8 \
     --reporter=lcov \
     --reporter=json-summary \
     --reporter=text-summary \
     --reports-dir="${COVERAGE_DIR:-coverage}" \
     --temp-directory /tmp/c8-coverage \
-    ./node_modules/.bin/mocha --timeout 45000 --slow 10000 --exit "$@" && kill -TERM $xvfb
+    ./node_modules/.bin/mocha \
+    --reporter ./scripts/ci/mocha-timing-reporter.js \
+    --timeout 45000 --slow 10000 --exit "$@" && kill -TERM $xvfb
 else
   ./node_modules/.bin/mocha --timeout 45000 --slow 10000 --exit $@ && kill -TERM $xvfb
 fi

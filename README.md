@@ -272,7 +272,7 @@ You still own your script. You still control your code. We just make sure the Br
 
 Open `coverage/lcov-report/index.html` in a browser for per-file numbers. `coverage/coverage-summary.json` has the same totals under `total` for `lines`, `statements`, `functions`, and `branches`. Paths are `src/**/*.ts`. Spec files and `scripts/**` are omitted.
 
-Pull requests collect the same kind of report for the Chrome image on `linux/amd64` only. The job summary lists those four totals. The same run also updates one pull-request comment, reused across runs, with the totals and a collapsed per-file table. The `coverage-report` artifact contains `lcov-report/index.html`, `lcov.info`, and `coverage-summary.json`. Nothing fails on a coverage percentage, and the report is not sent to a third-party service. It is a baseline for the whole Chrome suite.
+Pull requests collect that report for every browser image and architecture. Each leg uploads `lcov.info`, `coverage-summary.json`, and per-test timings. One pull-request comment, reused across runs, shows the union of lines, functions, and branches, a per-leg table including lines covered only by that leg, and a collapsed per-file table. Nothing fails on a coverage percentage, and the report is not sent to a third-party service.
 
 ## 📜 Licensing
 
