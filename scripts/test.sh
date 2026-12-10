@@ -30,7 +30,8 @@ if [ "${COVERAGE:-}" = "1" ]; then
   # Emit maps beside a temporary tree, then copy them onto JavaScript the
   # image already shipped. Replacing build/ outright would add route files
   # for browsers this image did not install, and startup rejects those.
-  mapped="$(mktemp -d)"
+  # Same depth as build/ so each map's relative sources stay ../src/... after the copy.
+  mapped="$(mktemp -d ./.coverage-map.XXXXXX)"
   ./node_modules/.bin/tsc -p tsconfig.coverage.json --pretty false --outDir "$mapped"
   while IFS= read -r -d '' js; do
     rel="${js#build/}"
