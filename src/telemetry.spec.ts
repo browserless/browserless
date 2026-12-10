@@ -5,7 +5,7 @@ import {
   isTelemetryEnabled,
 } from '@browserless.io/browserless';
 import { expect } from 'chai';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -136,6 +136,12 @@ describe('OSS telemetry', () => {
         instance_id: first.instance_id,
         id_persisted: true,
       });
+      const idFile = join(dir, '.browserless-telemetry-id');
+      await writeFile(idFile, 'operator-owned content');
+      expect(await start({}, async () => dir)).to.include({
+        id_persisted: false,
+      });
+      expect(await readFile(idFile, 'utf8')).to.equal('operator-owned content');
       expect(
         await start({ TELEMETRY_INSTANCE_ID: instanceId }, config.getDataDir),
       ).to.include({ instance_id: instanceId, id_persisted: true });

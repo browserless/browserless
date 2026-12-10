@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { link, readFile, unlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
@@ -117,14 +117,31 @@ export class Telemetry {
         await this.config.getDataDir(),
         '.browserless-telemetry-id',
       );
-      const savedId = await readFile(path, 'utf8')
-        .then((id) => id.trim())
-        .catch(() => '');
+      let savedId: string;
+      try {
+        savedId = (await readFile(path, 'utf8')).trim();
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return;
+        // Publish a complete ID without replacing an existing file or racing
+        // another process starting on the same data directory.
+        const temp = `${path}.${this.instanceId}`;
+        await writeFile(temp, `${this.instanceId}\n`, {
+          mode: 0o600,
+          flag: 'wx',
+        });
+        try {
+          await link(temp, path);
+          return;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'EEXIST') return;
+          savedId = (await readFile(path, 'utf8')).trim();
+        } finally {
+          await unlink(temp).catch(() => {});
+        }
+      }
       if (UUID_V4.test(savedId)) {
         this.instanceId = savedId;
         this.idPersisted = true;
-      } else {
-        await writeFile(path, `${this.instanceId}\n`, { mode: 0o600 });
       }
     } catch {
       // An unavailable data directory leaves the ID in memory only.

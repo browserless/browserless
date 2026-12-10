@@ -257,7 +257,7 @@ const start = async (dev = false) => {
     token,
     webhooks,
   });
-  telemetry = new defaults.Telemetry(config, metrics);
+  if (!dev) telemetry = new defaults.Telemetry(config, metrics);
 
   browserless.setStaticSDKDir(path.join(projectDir, 'static'));
 
@@ -276,7 +276,7 @@ const start = async (dev = false) => {
   log(`Starting Browserless HTTP Service`);
   browserless
     .start()
-    .then(() => telemetry.start())
+    .then(() => telemetry?.start())
     .catch(async (err) => {
       if (!(err instanceof InvalidConfig)) throw err;
       console.error(`Failed to start: ${err.message}`);
