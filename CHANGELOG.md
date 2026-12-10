@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.66.1](https://github.com/browserless/browserless/compare/v2.66.0...v2.66.1) (2026-12-10)
+
+
+### Build System & Runtime
+
+* bump lint-staged from 17.6.3 to 17.7.0 in the minor-and-patch group ([#5754](https://github.com/browserless/browserless/issues/5754)) ([0dfe31b](https://github.com/browserless/browserless/commit/0dfe31b9ee0981965c88fb6cbc39bc9011c7bbfb))
+
 ## [2.66.0](https://github.com/browserless/browserless/compare/v2.65.2...v2.66.0) (2026-12-09)
 
 
