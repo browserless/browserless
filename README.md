@@ -114,8 +114,8 @@ await browser.close();
 ```js
 import pw from 'playwright-core';
 
-const browser = await pw.firefox.connect(
-  'ws://localhost:3000/firefox/playwright',
+const browser = await pw.chromium.connect(
+  'ws://localhost:3000/chromium/playwright',
 );
 
 const page = await browser.newPage();
@@ -124,7 +124,7 @@ console.log(await page.title());
 await browser.close();
 ```
 
-**Note:** Use `ghcr.io/browserless/firefox` or `ghcr.io/browserless/multi` for Firefox/Webkit support.
+**Note:** For Firefox or WebKit, run `ghcr.io/browserless/firefox`, `ghcr.io/browserless/webkit` or `ghcr.io/browserless/multi` and connect with `pw.firefox` or `pw.webkit` to `/firefox/playwright` or `/webkit/playwright`.
 
 </details>
 
