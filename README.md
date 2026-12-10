@@ -67,6 +67,7 @@
 - [Features](#-features)
 - [Customisable Deployment Options](#-customisable-deployment-options)
 - [Why Browserless?](#-why-browserless)
+- [Tests and coverage](#tests-and-coverage)
 - [Licensing](#-licensing)
 
 ## 🚀 Get Started in Seconds!
@@ -264,6 +265,14 @@ Missing fonts. Random crashes. Dependency hell. Lambda limits. You know the dril
 **Browserless solves this** by handling browsers as a managed service — locally or in our cloud — so you can focus on automation, not infrastructure. We've taken care of the hard parts: system packages, font libraries, security patches, scaling strategies, and CVEs.
 
 You still own your script. You still control your code. We just make sure the Browser runs smoothly, every time.
+
+## Tests and coverage
+
+`npm test` compiles the project and runs Mocha. `npm run coverage` compiles with source maps (`tsconfig.coverage.json`, not the production `tsconfig.json`) and writes a c8 report under `coverage/`.
+
+Open `coverage/lcov-report/index.html` in a browser for per-file numbers. `coverage/coverage-summary.json` has the same totals under `total` for `lines`, `statements`, `functions`, and `branches`. Paths are `src/**/*.ts`. Spec files and `scripts/**` are omitted.
+
+Pull requests collect the same kind of report for the Chrome image on `linux/amd64` only. The job summary lists those four totals, and the `coverage-report` artifact contains the HTML report, `lcov.info`, and `coverage-summary.json`. Nothing fails on a coverage percentage, and the report is not sent to a third-party service. It is a baseline for the whole Chrome suite.
 
 ## 📜 Licensing
 

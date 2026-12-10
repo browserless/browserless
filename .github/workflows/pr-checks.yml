@@ -13,6 +13,9 @@ jobs:
     uses: ./.github/workflows/leak-check.yml # zizmor: ignore[self-repository] -- reusable workflow at this commit
 
   test-chrome:
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/docker-chrome.yml # zizmor: ignore[self-repository] -- reusable workflow at this commit
 
   test-chromium:
