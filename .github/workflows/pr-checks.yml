@@ -13,9 +13,11 @@ jobs:
     uses: ./.github/workflows/leak-check.yml # zizmor: ignore[self-repository] -- reusable workflow at this commit
 
   test-chrome:
+    # Ceiling for the coverage-comment job. The test job does not request it.
+    # Artifact upload does not use the actions scope.
     permissions:
       contents: read
-      actions: write
+      pull-requests: write
     uses: ./.github/workflows/docker-chrome.yml # zizmor: ignore[self-repository] -- reusable workflow at this commit
 
   test-chromium:

@@ -4,7 +4,6 @@ on: [workflow_call]
 
 permissions:
   contents: read
-  actions: write
 
 jobs:
   Test:
@@ -51,6 +50,7 @@ jobs:
       # later step, outside this retry, so a retried attempt cannot append
       # a second summary. Each attempt replaces the report directory.
       - name: Test the Chrome image
+        id: test
         uses: nick-fields/retry@v4.0.0
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -125,6 +125,12 @@ jobs:
           );
           NODE
 
+      # Empty marker so the comment job can tell a finished run from a bailed one.
+      # upload-artifact includes it with the report; it is not a coverage file.
+      - name: Mark a successful coverage run
+        if: matrix.platform == 'linux/amd64' && steps.test.outcome == 'success'
+        run: touch "$RUNNER_TEMP/coverage/coverage-ok"
+
       - name: Upload coverage report
         if: always() && matrix.platform == 'linux/amd64'
         uses: actions/upload-artifact@v7.0.2
@@ -132,3 +138,40 @@ jobs:
           name: coverage-report
           path: ${{ runner.temp }}/coverage
           if-no-files-found: error
+
+  # Separate job so only this token can write pull-request comments.
+  # The caller must allow pull-requests: write; this job is what requests it.
+  coverage-comment:
+    name: Coverage comment
+    needs: Test
+    if: always() && needs.Test.result != 'cancelled'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download coverage report
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: coverage-report
+          path: coverage-report
+
+      - name: Post or update the pull request comment
+        if: steps.download.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          COVERAGE_SUMMARY: coverage-report/coverage-summary.json
+        run: |
+          if [ ! -f coverage-report/coverage-ok ]; then
+            echo "Coverage run did not succeed; leaving the existing comment unchanged."
+            exit 0
+          fi
+          node scripts/ci/coverage-comment.js

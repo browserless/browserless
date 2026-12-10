@@ -80,7 +80,8 @@ test('Chrome amd64 CI collects a report without a second summary on retry', asyn
   assert.ok(retryAt > 0 && summarizeAt > retryAt);
   const retryBlock = workflow.slice(retryAt, summarizeAt);
 
-  assert.match(workflow, /actions: write/);
+  assert.doesNotMatch(workflow, /actions: write/);
+  assert.match(workflow, /pull-requests: write/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /USER blessuser|blessuser/);
   assert.match(retryBlock, /chmod 777 "\$coverage_dir"/);
@@ -97,10 +98,13 @@ test('Chrome amd64 CI collects a report without a second summary on retry', asyn
     /if: always\(\) && matrix\.platform == 'linux\/amd64'/,
   );
   assert.match(workflow, /uses: actions\/upload-artifact@v7\.0\.2/);
+  assert.match(workflow, /uses: actions\/download-artifact@v8\.0\.2/);
   assert.match(workflow, /name: coverage-report/);
+  assert.match(workflow, /browserless-chrome-coverage|coverage-comment\.js/);
   assert.doesNotMatch(workflow, /check-coverage|--lines\b/);
+  assert.doesNotMatch(caller, /actions: write/);
   assert.match(
     caller,
-    /test-chrome:[\s\S]*?actions: write[\s\S]*?docker-chrome\.yml/,
+    /test-chrome:[\s\S]*?pull-requests: write[\s\S]*?docker-chrome\.yml/,
   );
 });

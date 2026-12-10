@@ -150,7 +150,7 @@ npx mocha build/src/routes/chromium/tests/pdf.spec.js
 npm run coverage
 ```
 
-`tsconfig.json` does not emit source maps, so `npm run build` (the Docker image and the published package) stays free of `.map` files. Test builds and `npm run coverage` use `tsconfig.coverage.json`. CI sets `COVERAGE=1` only for the Chrome `linux/amd64` leg. The runtime image has neither `src/` nor that tsconfig, so the workflow bind-mounts both and `scripts/test.sh` emits maps in the container. The job summary and the `coverage-report` artifact are the same report; retries replace the report directory and do not append a second summary.
+`tsconfig.json` does not emit source maps, so `npm run build` (the Docker image and the published package) stays free of `.map` files. Test builds and `npm run coverage` use `tsconfig.coverage.json`. CI sets `COVERAGE=1` only for the Chrome `linux/amd64` leg. The runtime image has neither `src/` nor that tsconfig, so the workflow bind-mounts both and `scripts/test.sh` emits maps in the container. The job summary, the reused pull-request comment, and the `coverage-report` artifact are the same report. The artifact includes `lcov.info` from c8's `lcov` reporter on that single run. Retries replace the report directory and do not append a second summary or a second comment.
 
 ## Code Style
 
