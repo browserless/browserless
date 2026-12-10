@@ -38,7 +38,7 @@
     "prepack": "npm run build:dev",
     "prettier": "prettier '{src,functions,scripts,bin,external,.github}/**/*.{js,ts,json,yml,yaml,md}' --log-level error --write",
     "test": "npm run build:tests && cross-env DEBUG=quiet mocha",
-    "coverage": "tsc -p tsconfig.coverage.json --pretty false && node scripts/build-bql.js && c8 --reporter=text --reporter=html --reporter=lcov --reporter=json-summary cross-env DEBUG=quiet mocha",
+    "coverage": "tsc -p tsconfig.coverage.json --pretty false && node scripts/build-bql.js && npm run build:function && c8 --reporter=text --reporter=html --reporter=lcov --reporter=json-summary cross-env DEBUG=quiet mocha",
     "start": "env-cmd -f .env node build",
     "prepare": "husky"
   },

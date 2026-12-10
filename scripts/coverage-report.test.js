@@ -40,6 +40,7 @@ test('production builds do not emit source maps', async () => {
   assert.equal(pkg.scripts['build:ts'], 'tsc && node scripts/build-bql.js');
   assert.match(pkg.scripts['build:tests'], /tsc -p tsconfig\.coverage\.json/);
   assert.match(pkg.scripts.coverage, /tsc -p tsconfig\.coverage\.json/);
+  assert.match(pkg.scripts.coverage, /npm run build:function/);
   assert.equal(pkg.files.includes('tsconfig.coverage.json'), false);
   assert.match(
     baseDockerfile,
