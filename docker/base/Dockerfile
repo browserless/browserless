@@ -75,8 +75,14 @@ RUN apt-get update \
   fonts-open-sans \
   fonts-crosextra-carlito \
   fonts-dejavu-core \
+  # Reject mirrors that would leave Ubuntu tar below its security fix.
+  && (dpkg --compare-versions "$(dpkg-query -W -f='${Version}' tar)" ge '1.35+dfsg-4ubuntu0.5' \
+    || { echo 'Ubuntu tar 1.35+dfsg-4ubuntu0.5 or newer is required' >&2; exit 1; }) \
   && fc-cache -f -v \
   && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/share/fonts/truetype/noto
+
+# Ubuntu's Rockcraft image bundles Pebble outside APT. Browserless uses dumb-init.
+RUN rm -f /usr/bin/pebble
 
 # nvm v0.41.0: keep the installer and its payloads on the same immutable commit.
 RUN curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/4e8758a801eea9479b32a904f31093e410ddaba4/install.sh -o /tmp/nvm-install.sh &&\
