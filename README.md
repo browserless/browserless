@@ -45,7 +45,7 @@
       swap this for shields.io's native `https://img.shields.io/docker/pulls/browserless/chrome`
       badge (single repo) instead.
     -->
-    <a href="https://hub.docker.com/r/browserless/chrome">
+    <a href="https://github.com/orgs/browserless/packages?repo_name=browserless">
       <img src="https://img.shields.io/endpoint?url=https://browserless-docker-pulls.netlify.app/pulls&style=flat-square" alt="Docker pulls" />
     </a>
     <a href="https://github.com/browserless/browserless">
@@ -55,7 +55,7 @@
       <img src="https://img.shields.io/github/package-json/v/browserless/chrome?style=flat-square" alt="Version" />
     </a>
     <a href="https://status.browserless.io/">
-      <img src="https://img.shields.io/badge/Status-Operational-success?style=flat-square" alt="Status" />
+      <img src="https://img.shields.io/badge/Status-live_status-blue?style=flat-square" alt="Live service status" />
     </a>
   </p>
 </div>
