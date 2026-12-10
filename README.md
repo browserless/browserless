@@ -54,9 +54,6 @@
     <a href="https://github.com/browserless/browserless/tags">
       <img src="https://img.shields.io/github/package-json/v/browserless/chrome?style=flat-square" alt="Version" />
     </a>
-    <a href="https://status.browserless.io/">
-      <img src="https://img.shields.io/badge/Status-live_status-blue?style=flat-square" alt="Live service status" />
-    </a>
   </p>
 </div>
 
