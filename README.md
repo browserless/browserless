@@ -11,11 +11,13 @@
     </center>
   </a>
 
-  <h3>Deploy headless browsers in Docker. Run on our cloud or bring your own.</h3>
+  <h3>You write the script. We run the browsers, on your servers.</h3>
+
+  <p>Real browsers for AI agents and automation, in our cloud or yours.</p>
 
   <p>
-    <a href="https://browserless.io?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=try-on-cloud">
-      <img src="https://img.shields.io/badge/🧪_Try_on_Cloud-4A90E2?style=for-the-badge" alt="Try on Cloud" />
+    <a href="https://www.browserless.io/signup/email?plan=free&utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cta-api-key">
+      <img src="https://img.shields.io/badge/🔑_Get_a_free_API_key-4A90E2?style=for-the-badge" alt="Get a free API key" />
     </a>
     &nbsp;&nbsp;
     <a href="#-get-started-in-seconds">
@@ -43,7 +45,7 @@
       swap this for shields.io's native `https://img.shields.io/docker/pulls/browserless/chrome`
       badge (single repo) instead.
     -->
-    <a href="https://hub.docker.com/r/browserless/chrome">
+    <a href="https://github.com/orgs/browserless/packages?repo_name=browserless">
       <img src="https://img.shields.io/endpoint?url=https://browserless-docker-pulls.netlify.app/pulls&style=flat-square" alt="Docker pulls" />
     </a>
     <a href="https://github.com/browserless/browserless">
@@ -51,9 +53,6 @@
     </a>
     <a href="https://github.com/browserless/browserless/tags">
       <img src="https://img.shields.io/github/package-json/v/browserless/chrome?style=flat-square" alt="Version" />
-    </a>
-    <a href="https://status.browserless.io/">
-      <img src="https://img.shields.io/badge/Status-Operational-success?style=flat-square" alt="Status" />
     </a>
   </p>
 </div>
@@ -67,6 +66,7 @@
 - [Features](#-features)
 - [Customisable Deployment Options](#-customisable-deployment-options)
 - [Why Browserless?](#-why-browserless)
+- [More from Browserless](#-more-from-browserless)
 - [Licensing](#-licensing)
 
 ## 🚀 Get Started in Seconds!
@@ -111,8 +111,8 @@ await browser.close();
 ```js
 import pw from 'playwright-core';
 
-const browser = await pw.firefox.connect(
-  'ws://localhost:3000/firefox/playwright',
+const browser = await pw.chromium.connect(
+  'ws://localhost:3000/chromium/playwright',
 );
 
 const page = await browser.newPage();
@@ -121,11 +121,11 @@ console.log(await page.title());
 await browser.close();
 ```
 
-**Note:** Use `ghcr.io/browserless/firefox` or `ghcr.io/browserless/multi` for Firefox/Webkit support.
+**Note:** For Firefox or WebKit, run `ghcr.io/browserless/firefox`, `ghcr.io/browserless/webkit` or `ghcr.io/browserless/multi` and connect with `pw.firefox` or `pw.webkit` to `/firefox/playwright` or `/webkit/playwright`.
 
 </details>
 
-</br>
+<br>
 
 ### Output:
 
@@ -200,7 +200,7 @@ Free, self-hosted solution with core browser automation capabilities.
 
 **Best for:** Testing, development, and small projects
 
-[↓ Quickstart above](#-get-started-in-seconds)
+[↓ Quickstart above](#-get-started-in-seconds) · [Docs](https://docs.browserless.io/enterprise/open-source?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=open-source)
 
 </td>
 <td width="50%" valign="top">
@@ -211,7 +211,7 @@ Full Enterprise features in a self-hosted container.
 
 **Best for:** Production workloads requiring data sovereignty
 
-[→ Learn More](https://www.browserless.io/pricing?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=enterprise-docker)
+[→ Learn More](https://www.browserless.io/pricing?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=enterprise-docker) · [Docs](https://docs.browserless.io/enterprise/docker/overview?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=enterprise-docker)
 
 </td>
 </tr>
@@ -224,7 +224,7 @@ Fully managed, pay-as-you-go service with automatic scaling.
 
 **Best for:** Quick starts and rapid prototyping
 
-[→ Start Free](https://browserless.io/?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cloud-self-serve)
+[→ Start Free](https://browserless.io/?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cloud-self-serve) · [Docs](https://docs.browserless.io/baas/quick-start?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cloud-self-serve)
 
 </td>
 <td width="50%" valign="top">
@@ -235,7 +235,7 @@ Custom Enterprise infrastructure across major cloud providers.
 
 **Best for:** Large-scale enterprise deployments
 
-[→ Contact Sales](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=private-deployment)
+[→ Contact Sales](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=private-deployment) · [Docs](https://docs.browserless.io/enterprise/private-deployment/overview?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=private-deployment)
 
 </td>
 </tr>
@@ -254,6 +254,8 @@ Deploy the open source image to your own server with a hosting provider template
 </table>
 
 > **Want to dive deeper?** Check out this [detailed guide](./LEARN_MORE.md) for advanced stuff including Docker configuration, hosting providers, SDK extensions, and more.
+>
+> Moving from our cloud to self-hosting? See [cloud to self-hosted](https://docs.browserless.io/enterprise/docker/cloud-to-self-hosted?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=deploy-options). Still running `browserless/chrome` (v1)? See the [v1 migration guide](https://docs.browserless.io/enterprise/migrate-from-v1?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=deploy-options).
 
 ## 💡 Why Browserless?
 
@@ -265,11 +267,25 @@ Missing fonts. Random crashes. Dependency hell. Lambda limits. You know the dril
 
 You still own your script. You still control your code. We just make sure the Browser runs smoothly, every time.
 
+## 🧭 More from Browserless
+
+- [`browserless-mcp`](https://github.com/browserless/browserless-mcp): give any AI agent a real browser through the Model Context Protocol.
+- [`browserless-cli`](https://github.com/browserless/browserless-cli): turn logins from your local browser into reusable cloud profiles, from your terminal.
+- [`bap-py`](https://github.com/browserless/bap-py): Python client for the Browser Automation Protocol (BAP).
+- Plugins: [Claude Code](https://github.com/browserless/claude-plugin), [Cursor](https://github.com/browserless/cursor-mcp-plugin), [Gemini CLI](https://github.com/browserless/gemini-extension), [n8n](https://github.com/browserless/n8n-nodes-browserless-api), [Dify](https://github.com/browserless/dify-plugin).
+- Framework examples: [LangChain](https://github.com/browserless/browserless-langchain), [LlamaIndex](https://github.com/browserless/browserless-llamaindex), [Agno](https://github.com/browserless/browserless-agno), [Mastra](https://github.com/browserless/mastra-cookbook).
+- [All repositories](https://github.com/browserless)
+
+[YouTube](https://www.youtube.com/@browserless) · [Blog](https://www.browserless.io/blog?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=footer) · [Changelog](https://www.browserless.io/changelog?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=footer) · [Status](https://status.browserless.io/) · [X](https://x.com/browserless) · [LinkedIn](https://www.linkedin.com/company/browserless)
+
 ## 📜 Licensing
 
 SPDX-License-Identifier: SSPL-1.0 OR Browserless Commercial License.
 
-If you want to use Browserless to build commercial sites, applications, or in a continuous-integration system that's closed-source then you'll need to purchase a commercial license. This allows you to keep your software proprietary whilst still using browserless. [You can purchase a commercial license here](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=licensing). A commercial license grants you:
+If you want to use Browserless to build commercial sites, applications, or in a continuous-integration system that's closed-source then you'll need to purchase a commercial license. This allows you to keep your software proprietary whilst still using browserless. [You can purchase a commercial license here](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=licensing).
+
+<details>
+<summary><b>What a commercial license grants you</b></summary>
 
 - Priority support on issues and features.
 - On-premise running as well as running on public cloud providers for commercial/CI purposes for proprietary systems.
@@ -278,11 +294,11 @@ If you want to use Browserless to build commercial sites, applications, or in a 
 
 Not only does it grant you a license to run such a critical piece of infrastructure, but you are also supporting further innovation in this space and our ability to contribute to it.
 
+</details>
+
 If you are creating an open source application under a license compatible with the Server Side License 1.0, you may use Browserless under those terms.
 
 <div align="center">
-
-**Happy hacking!**
 
 Need help? Reach out to us at **support@browserless.io**
 
