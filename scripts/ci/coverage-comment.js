@@ -76,10 +76,20 @@ export const parseLcov = (text) => {
         current = {
           lines: new Map(),
           fns: new Map(),
+          fnNames: new Map(),
           branches: new Map(),
         };
         files.set(file, current);
       }
+    } else if (line.startsWith('FN:') && current) {
+      const rest = line.slice(3);
+      const comma = rest.indexOf(',');
+      if (comma < 0) continue;
+      const lineNo = rest.slice(0, comma);
+      const name = rest.slice(comma + 1);
+      const queue = current.fnNames.get(name) ?? [];
+      queue.push(lineNo);
+      current.fnNames.set(name, queue);
     } else if (line.startsWith('DA:') && current) {
       const [rawLine, rawCount] = line.slice(3).split(',');
       const lineNo = Number(rawLine);
@@ -95,9 +105,12 @@ export const parseLcov = (text) => {
       if (comma < 0) continue;
       const count = Number(rest.slice(0, comma));
       const name = rest.slice(comma + 1);
+      const queue = current.fnNames.get(name);
+      const lineNo = queue?.length ? queue.shift() : '';
+      const key = lineNo ? `${lineNo}\0${name}` : name;
       current.fns.set(
-        name,
-        (current.fns.get(name) ?? 0) + (Number.isFinite(count) ? count : 0),
+        key,
+        (current.fns.get(key) ?? 0) + (Number.isFinite(count) ? count : 0),
       );
     } else if (line.startsWith('BRDA:') && current) {
       const parts = line.slice(5).split(',');
@@ -109,6 +122,7 @@ export const parseLcov = (text) => {
         (current.branches.get(key) ?? 0) + (Number.isFinite(taken) ? taken : 0),
       );
     } else if (line === 'end_of_record') {
+      if (current) delete current.fnNames;
       current = null;
     }
   }
@@ -169,6 +183,9 @@ export const mergeFiles = (legs) => {
       }
       for (const [line, count] of rec.lines) bump(merged.lines, line, count);
       for (const [name, count] of rec.fns) bump(merged.fns, name, count);
+      // Each leg already turned V8 ranges into its own branch records. A
+      // subrange whose count matched its parent can be missing, so two legs
+      // that took opposite paths can both record that branch as uncovered.
       for (const [key, count] of rec.branches)
         bump(merged.branches, key, count);
     }
@@ -212,8 +229,16 @@ export const formatLcov = (files) => {
       if (count > 0) hit += 1;
     }
     out += `LF:${lines.length}\nLH:${hit}\n`;
+    const fns = [...rec.fns.entries()];
+    for (const [key] of fns) {
+      const sep = key.indexOf('\0');
+      if (sep < 0) continue;
+      out += `FN:${key.slice(0, sep)},${key.slice(sep + 1)}\n`;
+    }
     let fnHit = 0;
-    for (const [name, count] of rec.fns) {
+    for (const [key, count] of fns) {
+      const sep = key.indexOf('\0');
+      const name = sep < 0 ? key : key.slice(sep + 1);
       out += `FNDA:${count},${name}\n`;
       if (count > 0) fnHit += 1;
     }

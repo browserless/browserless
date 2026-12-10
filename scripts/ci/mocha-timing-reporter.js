@@ -1,6 +1,7 @@
 // Spec reporter plus a JSON duration file. Console output and pass/fail stay
 // with Mocha's spec reporter. Set MOCHA_TIMING_FILE to write the JSON.
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { Spec } from 'mocha/lib/reporters/spec.js';
 
 export default class TimingSpec extends Spec {
@@ -18,6 +19,7 @@ export default class TimingSpec extends Spec {
     runner.on('end', () => {
       const out = process.env.MOCHA_TIMING_FILE;
       if (!out) return;
+      mkdirSync(path.dirname(out), { recursive: true });
       const stats = runner.stats || {};
       writeFileSync(
         out,

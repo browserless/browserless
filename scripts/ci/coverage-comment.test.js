@@ -118,6 +118,32 @@ test('unique lines count coverage that no other leg hit', () => {
   assert.equal(report.union.lines.covered, 1);
 });
 
+test('same-named functions stay distinct by source line', () => {
+  const first = parseLcov(
+    [
+      'SF:src/a.ts',
+      'FN:10,resolve',
+      'FN:20,resolve',
+      'FNDA:1,resolve',
+      'FNDA:0,resolve',
+      'end_of_record',
+      '',
+    ].join('\n'),
+  );
+  const rec = first.get('src/a.ts');
+  assert.equal(rec.fns.size, 2);
+  assert.equal(rec.fns.get('10\0resolve'), 1);
+  assert.equal(rec.fns.get('20\0resolve'), 0);
+  const merged = mergeFiles([
+    first,
+    parseLcov(
+      'SF:src/a.ts\nFN:10,resolve\nFN:20,resolve\nFNDA:0,resolve\nFNDA:4,resolve\nend_of_record\n',
+    ),
+  ]);
+  assert.equal(merged.get('src/a.ts').fns.get('10\0resolve'), 1);
+  assert.equal(merged.get('src/a.ts').fns.get('20\0resolve'), 4);
+});
+
 test('finds an existing comment by the hidden marker and bot author', () => {
   const bot = { login: 'github-actions[bot]' };
   const comments = [

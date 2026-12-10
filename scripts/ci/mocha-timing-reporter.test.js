@@ -16,7 +16,7 @@ const mocha = fileURLToPath(
 test('timing reporter keeps spec output and writes durations', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'mocha-timing-'));
   const spec = path.join(dir, 'sample.spec.js');
-  const timing = path.join(dir, 'mocha-timing.json');
+  const timing = path.join(dir, 'missing', 'mocha-timing.json');
   writeFileSync(
     spec,
     "const assert = require('node:assert');\ndescribe('sample', function () {\n  it('passes quickly', function () { assert.equal(1, 1); });\n});\n",
