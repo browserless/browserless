@@ -36,6 +36,7 @@ test('comment body has one marker, union totals, and a collapsed per-file table'
     legs: [
       {
         label: 'Chrome amd64',
+        suite: 'smoke',
         present: true,
         stats: {
           lines: { pct: '50', covered: 1, total: 2 },
@@ -48,7 +49,7 @@ test('comment body has one marker, union totals, and a collapsed per-file table'
         testDurationMs: 1200,
         slowest: [{ title: 'slow test', duration: 1200 }],
       },
-      { label: 'Firefox', present: false },
+      { label: 'Firefox', suite: 'full', present: false },
     ],
     files: [
       {
@@ -69,10 +70,10 @@ test('comment body has one marker, union totals, and a collapsed per-file table'
   });
   assert.equal(body.split(MARKER).length, 2);
   assert.match(body, /\| lines \| 89\.96% \| 10\/12 \|/);
-  assert.match(body, /\| Firefox \| missing \|/);
+  assert.match(body, /\| Firefox \| full \| missing \|/);
   assert.match(
     body,
-    /\| Chrome amd64 \| 50% \| 100% \| 0% \| 3 \| 1m 15s \| 4 \|/,
+    /\| Chrome amd64 \| smoke \| 50% \| 100% \| 0% \| 3 \| 1m 15s \| 4 \|/,
   );
   assert.match(body, /<details>/);
   assert.match(body, /Per-file coverage \(union\)/);
@@ -95,7 +96,7 @@ test('unique lines count coverage that no other leg hit', () => {
   assert.equal(merged.get('src/a.ts').lines.get(2), 4);
 
   const root = mkdtempSync(path.join(tmpdir(), 'legs-'));
-  const leg = path.join(root, 'coverage-chrome-amd64');
+  const leg = path.join(root, 'coverage-chrome-arm64');
   mkdirSync(leg);
   writeFileSync(
     path.join(leg, 'lcov.info'),
@@ -112,10 +113,30 @@ test('unique lines count coverage that no other leg hit', () => {
     false,
   );
   assert.equal(
-    report.legs.find((item) => item.label === 'Chrome amd64').uniqueLines,
+    report.legs.find((item) => item.label === 'Chrome arm64').uniqueLines,
     1,
   );
   assert.equal(report.union.lines.covered, 1);
+
+  const smoke = path.join(root, 'coverage-firefox');
+  mkdirSync(smoke);
+  writeFileSync(path.join(smoke, 'elapsed-seconds.txt'), '40\n');
+  writeFileSync(
+    path.join(smoke, 'mocha-timing.json'),
+    JSON.stringify({
+      stats: { tests: 7, duration: 8000 },
+      tests: [
+        { title: 'Image smoke @smoke boots', duration: 100, state: 'passed' },
+      ],
+    }),
+  );
+  const withSmoke = collectLegs(root);
+  const firefoxLeg = withSmoke.legs.find((item) => item.label === 'Firefox');
+  assert.equal(firefoxLeg.present, true);
+  assert.equal(firefoxLeg.suite, 'smoke');
+  assert.equal(firefoxLeg.uniqueLines, null);
+  assert.equal(firefoxLeg.tests, 7);
+  assert.equal(withSmoke.union.lines.covered, 1);
 });
 
 test('same-named functions stay distinct by source line', () => {

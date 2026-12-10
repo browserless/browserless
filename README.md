@@ -272,7 +272,7 @@ You still own your script. You still control your code. We just make sure the Br
 
 Open `coverage/lcov-report/index.html` in a browser for per-file numbers. `coverage/coverage-summary.json` has the same totals under `total` for `lines`, `statements`, `functions`, and `branches`. Paths are `src/**/*.ts`. Spec files and `scripts/**` are omitted.
 
-Pull requests collect that report for every browser image and architecture. Each leg uploads `lcov.info`, `coverage-summary.json`, and per-test timings. One pull-request comment, reused across runs, shows the union of lines, functions, and branches, a per-leg table including lines covered only by that leg, and a collapsed per-file table. Nothing fails on a coverage percentage, and the report is not sent to a third-party service.
+Pull requests run the full suite, with report-only coverage, on the multi image and on Chrome arm64. Chrome amd64, Chromium, Edge, Firefox, and WebKit build the same images and run only tests tagged `@smoke` (the image boots with its own routes, a WebSocket session loads a page, and Chromium-based images make one HTTP call). Those smoke legs upload timings and do not add to the coverage union. One pull-request comment, reused across runs, shows the union of the full legs, a per-leg table including lines covered only by that full leg, and a collapsed per-file table. Nothing fails on a coverage percentage, and the report is not sent to a third-party service.
 
 ## 📜 Licensing
 

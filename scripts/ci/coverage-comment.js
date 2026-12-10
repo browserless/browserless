@@ -15,13 +15,13 @@ export const MARKER = '<!-- browserless-chrome-coverage -->';
 export const COVERAGE_COMMENT_AUTHOR = 'github-actions[bot]';
 
 export const LEGS = [
-  ['coverage-chrome-amd64', 'Chrome amd64'],
-  ['coverage-chrome-arm64', 'Chrome arm64'],
-  ['coverage-chromium', 'Chromium'],
-  ['coverage-edge', 'Edge'],
-  ['coverage-firefox', 'Firefox'],
-  ['coverage-webkit', 'WebKit'],
-  ['coverage-multi', 'Multi'],
+  ['coverage-chrome-amd64', 'Chrome amd64', 'smoke'],
+  ['coverage-chrome-arm64', 'Chrome arm64', 'full'],
+  ['coverage-chromium', 'Chromium', 'smoke'],
+  ['coverage-edge', 'Edge', 'smoke'],
+  ['coverage-firefox', 'Firefox', 'smoke'],
+  ['coverage-webkit', 'WebKit', 'smoke'],
+  ['coverage-multi', 'Multi', 'full'],
 ];
 
 export const displayPath = (file) => {
@@ -35,7 +35,14 @@ const escapeCell = (value) =>
   String(value).replaceAll('|', '\\|').replaceAll('\n', ' ');
 
 export const formatPct = (metric) => {
-  if (!metric || metric.pct == null || metric.pct === 'Unknown') return 'n/a';
+  if (
+    !metric ||
+    metric.pct == null ||
+    metric.pct === 'Unknown' ||
+    metric.pct === 'n/a'
+  ) {
+    return 'n/a';
+  }
   return `${metric.pct}%`;
 };
 
@@ -259,19 +266,21 @@ const readJson = (file) =>
 
 export const loadLeg = (dir) => {
   const lcovPath = path.join(dir, 'lcov.info');
-  if (!existsSync(lcovPath)) return null;
-  const files = parseLcov(readFileSync(lcovPath, 'utf8'));
+  const hasLcov = existsSync(lcovPath);
   const timing = readJson(path.join(dir, 'mocha-timing.json'));
   const elapsedPath = path.join(dir, 'elapsed-seconds.txt');
   const elapsed = existsSync(elapsedPath)
     ? Number(readFileSync(elapsedPath, 'utf8').trim())
     : null;
+  if (!hasLcov && !timing && elapsed == null) return null;
+  const files = hasLcov ? parseLcov(readFileSync(lcovPath, 'utf8')) : null;
   const slowest = [...(timing?.tests ?? [])]
+    .filter((test) => test.state !== 'pending')
     .sort((a, b) => (b.duration ?? 0) - (a.duration ?? 0))
     .slice(0, 5);
   return {
     files,
-    stats: summarizeFiles(files),
+    stats: files ? summarizeFiles(files) : null,
     tests: timing?.stats?.tests ?? null,
     elapsed: Number.isFinite(elapsed) ? elapsed : null,
     testDurationMs: timing?.stats?.duration ?? null,
@@ -291,10 +300,12 @@ export const coverageCommentBody = ({
       `| ${name} | ${formatPct(union?.[name])} | ${formatHit(union?.[name])} |`,
   );
   const legRows = (legs ?? []).map((leg) => {
+    const suite = leg.suite ?? '';
     if (!leg.present) {
-      return `| ${leg.label} | missing | missing | missing | missing | missing | missing |`;
+      return `| ${leg.label} | ${suite} | missing | missing | missing | missing | missing | missing |`;
     }
-    return `| ${leg.label} | ${formatPct(leg.stats.lines)} | ${formatPct(leg.stats.functions)} | ${formatPct(leg.stats.branches)} | ${leg.tests ?? 'n/a'} | ${formatDuration(leg.elapsed)} | ${leg.uniqueLines} |`;
+    const unique = leg.uniqueLines == null ? 'n/a' : leg.uniqueLines;
+    return `| ${leg.label} | ${suite} | ${formatPct(leg.stats?.lines)} | ${formatPct(leg.stats?.functions)} | ${formatPct(leg.stats?.branches)} | ${leg.tests ?? 'n/a'} | ${formatDuration(leg.elapsed)} | ${unique} |`;
   });
   const fileRows = [...(files ?? [])]
     .sort((a, b) => a.file.localeCompare(b.file))
@@ -318,14 +329,14 @@ export const coverageCommentBody = ({
     MARKER,
     '### Test coverage',
     '',
-    'Report only. No coverage threshold is enforced. This comment is updated in place. Totals are the union of every leg that produced a report. Unique lines are covered by that leg and no other.',
+    'Report only. No coverage threshold is enforced. This comment is updated in place. Totals are the union of the full-suite legs. Smoke legs run `@smoke` only and do not add to that union. Unique lines are covered by that full leg and no other full leg.',
     '',
     '| Metric | Covered | Hit |',
     '| --- | ---: | ---: |',
     ...totalRows,
     '',
-    '| Leg | Lines | Functions | Branches | Tests | Step | Unique lines |',
-    '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+    '| Leg | Suite | Lines | Functions | Branches | Tests | Step | Unique lines |',
+    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |',
     ...legRows,
     '',
   ];
@@ -371,26 +382,32 @@ const perFileStats = (files) =>
   });
 
 export const collectLegs = (root) => {
-  const loaded = LEGS.map(([id, label]) => {
+  const loaded = LEGS.map(([id, label, suite]) => {
     const dir = path.join(root, id);
     const data = existsSync(dir) ? loadLeg(dir) : null;
-    return { id, label, present: Boolean(data), data };
+    return { id, label, suite, present: Boolean(data), data };
   });
-  const present = loaded.filter((leg) => leg.present);
-  const unique = uniqueLineCounts(present.map((leg) => leg.data.files));
+  const covered = loaded.filter(
+    (leg) => leg.suite === 'full' && leg.present && leg.data.files,
+  );
+  const unique = uniqueLineCounts(covered.map((leg) => leg.data.files));
   let uniqueIndex = 0;
   const legs = loaded.map((leg) => {
-    if (!leg.present) return { label: leg.label, present: false };
-    const uniqueLines = unique[uniqueIndex];
-    uniqueIndex += 1;
+    if (!leg.present) {
+      return { label: leg.label, suite: leg.suite, present: false };
+    }
+    const counted = leg.suite === 'full' && leg.data.files;
+    const uniqueLines = counted ? unique[uniqueIndex] : null;
+    if (counted) uniqueIndex += 1;
     return {
       label: leg.label,
+      suite: leg.suite,
       present: true,
       uniqueLines,
       ...leg.data,
     };
   });
-  const merged = mergeFiles(present.map((leg) => leg.data.files));
+  const merged = mergeFiles(covered.map((leg) => leg.data.files));
   return {
     legs,
     union: summarizeFiles(merged),

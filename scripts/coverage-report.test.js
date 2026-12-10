@@ -72,29 +72,43 @@ test('c8 excludes specs and build scripts and does not set a threshold', async (
   assert.doesNotMatch(pkg.scripts.coverage, /--check-coverage|--100\b/);
 });
 
-test('every browser leg uploads coverage and one comment job merges it', async () => {
-  const runner = await read('scripts/ci/run-covered-tests.sh');
+test('full legs keep coverage and smoke legs upload timings', async () => {
+  const covered = await read('scripts/ci/run-covered-tests.sh');
+  const smoke = await read('scripts/ci/run-smoke-tests.sh');
   const caller = await read('.github/workflows/pr-checks.yml');
   const chrome = await read('.github/workflows/docker-chrome.yml');
+  const smokeSpec = await read('src/smoke.spec.ts');
   for (const file of [
-    '.github/workflows/docker-chrome.yml',
     '.github/workflows/docker-chromium.yml',
     '.github/workflows/docker-edge.yml',
     '.github/workflows/docker-firefox.yml',
     '.github/workflows/docker-webkit.yml',
-    '.github/workflows/docker-multi.yml',
   ]) {
     const workflow = await read(file);
-    assert.match(workflow, /run-covered-tests\.sh/);
+    assert.match(workflow, /run-smoke-tests\.sh/);
+    assert.doesNotMatch(workflow, /run-covered-tests\.sh/);
     assert.match(workflow, /actions\/upload-artifact@v7\.0\.2/);
     assert.doesNotMatch(workflow, /actions: write/);
     assert.doesNotMatch(workflow, /pull-requests: write/);
   }
-  assert.match(runner, /chmod 777 "\$coverage_dir"/);
-  assert.match(runner, /-e COVERAGE=1/);
-  assert.match(runner, /-e COVERAGE_DIR=\/coverage/);
-  assert.match(runner, /-v "\$coverage_dir:\/coverage"/);
-  assert.match(runner, /blessuser/);
+  const multi = await read('.github/workflows/docker-multi.yml');
+  assert.match(multi, /run-covered-tests\.sh/);
+  assert.doesNotMatch(multi, /run-smoke-tests\.sh/);
+  assert.match(chrome, /run-covered-tests\.sh/);
+  assert.match(chrome, /run-smoke-tests\.sh/);
+  assert.match(chrome, /linux\/arm64/);
+  assert.match(covered, /chmod 777 "\$coverage_dir"/);
+  assert.match(covered, /-e COVERAGE=1/);
+  assert.match(covered, /-e COVERAGE_DIR=\/coverage/);
+  assert.match(covered, /-v "\$coverage_dir:\/coverage"/);
+  assert.match(covered, /blessuser/);
+  assert.doesNotMatch(smoke, /COVERAGE=1/);
+  assert.match(smoke, /--grep '@smoke'/);
+  assert.match(smoke, /--fail-zero/);
+  assert.match(smokeSpec, /Image smoke @smoke/);
+  assert.match(smokeSpec, /puppeteer/);
+  assert.match(smokeSpec, /playwright-core/);
+  assert.match(smokeSpec, /\/content/);
   assert.match(chrome, /coverage-chrome-/);
   assert.match(caller, /test-chromium/);
   assert.match(caller, /needs:[\s\S]*test-multi/);

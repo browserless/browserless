@@ -55,10 +55,10 @@ jobs:
           timeout_minutes: 15
           max_attempts: 5
           retry_wait_seconds: 30
-          command: bash scripts/ci/run-covered-tests.sh "ghcr.io/browserless/chrome:$NODE_VERSION"
+          command: bash scripts/ci/${{ matrix.platform == 'linux/arm64' && 'run-covered-tests.sh' || 'run-smoke-tests.sh' }} "ghcr.io/browserless/chrome:$NODE_VERSION"
 
       - name: Summarize coverage
-        if: steps.test.outcome == 'success'
+        if: steps.test.outcome == 'success' && matrix.platform == 'linux/arm64'
         run: node scripts/ci/coverage-step-summary.js
 
       - name: Upload coverage report

@@ -16,6 +16,12 @@ then
   export DISPLAY=:99
 fi
 
+# The timing reporter writes a file the runner must be able to read.
+if [ -n "${MOCHA_TIMING_FILE:-}" ]; then
+  umask 000
+  mkdir -p "$(dirname "$MOCHA_TIMING_FILE")"
+fi
+
 # Run the tests. COVERAGE=1 is opt-in. With it unset, the command is unchanged.
 if [ "${COVERAGE:-}" = "1" ]; then
   # tsconfig.json does not emit source maps, so the published package and the

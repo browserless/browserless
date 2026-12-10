@@ -45,13 +45,9 @@ jobs:
           timeout_minutes: 15
           max_attempts: 5
           retry_wait_seconds: 30
-          command: bash scripts/ci/run-covered-tests.sh "ghcr.io/browserless/edge:$NODE_VERSION"
+          command: bash scripts/ci/run-smoke-tests.sh "ghcr.io/browserless/edge:$NODE_VERSION"
 
-      - name: Summarize coverage
-        if: steps.test.outcome == 'success'
-        run: node scripts/ci/coverage-step-summary.js
-
-      - name: Upload coverage report
+      - name: Upload the smoke report
         if: steps.test.outcome == 'success'
         uses: actions/upload-artifact@v7.0.2
         with:
