@@ -203,7 +203,7 @@ Free, self-hosted solution with core browser automation capabilities.
 
 **Best for:** Testing, development, and small projects
 
-[↓ Quickstart above](#-get-started-in-seconds)
+[↓ Quickstart above](#-get-started-in-seconds) · [Docs](https://docs.browserless.io/enterprise/open-source?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=open-source)
 
 </td>
 <td width="50%" valign="top">
@@ -214,7 +214,7 @@ Full Enterprise features in a self-hosted container.
 
 **Best for:** Production workloads requiring data sovereignty
 
-[→ Learn More](https://www.browserless.io/pricing?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=enterprise-docker)
+[→ Learn More](https://www.browserless.io/pricing?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=enterprise-docker) · [Docs](https://docs.browserless.io/enterprise/docker/overview?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=enterprise-docker)
 
 </td>
 </tr>
@@ -227,7 +227,7 @@ Fully managed, pay-as-you-go service with automatic scaling.
 
 **Best for:** Quick starts and rapid prototyping
 
-[→ Start Free](https://browserless.io/?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cloud-self-serve)
+[→ Start Free](https://browserless.io/?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cloud-self-serve) · [Docs](https://docs.browserless.io/baas/quick-start?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cloud-self-serve)
 
 </td>
 <td width="50%" valign="top">
@@ -238,7 +238,7 @@ Custom Enterprise infrastructure across major cloud providers.
 
 **Best for:** Large-scale enterprise deployments
 
-[→ Contact Sales](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=private-deployment)
+[→ Contact Sales](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=private-deployment) · [Docs](https://docs.browserless.io/enterprise/private-deployment/overview?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=private-deployment)
 
 </td>
 </tr>
@@ -257,6 +257,8 @@ Deploy the open source image to your own server with a hosting provider template
 </table>
 
 > **Want to dive deeper?** Check out this [detailed guide](./LEARN_MORE.md) for advanced stuff including Docker configuration, hosting providers, SDK extensions, and more.
+>
+> Moving from our cloud to self-hosting? See [cloud to self-hosted](https://docs.browserless.io/enterprise/docker/cloud-to-self-hosted?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=deploy-options). Still running `browserless/chrome` (v1)? See the [v1 migration guide](https://docs.browserless.io/enterprise/migrate-from-v1?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=deploy-options).
 
 ## 💡 Why Browserless?
 
