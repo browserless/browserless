@@ -1,11 +1,11 @@
-import { randomUUID } from 'node:crypto';
-import { link, readFile, unlink, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { cpus, totalmem } from 'node:os';
-import { join } from 'node:path';
+import { link, readFile, unlink, writeFile } from 'node:fs/promises';
 import type { Config } from './config.js';
 import { Logger } from './logger.js';
 import type { Metrics } from './metrics.js';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 
 export const TELEMETRY_DEFAULT_URL =
   'https://api.browserless.io/v1/oss/telemetry';
