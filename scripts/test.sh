@@ -27,7 +27,22 @@ if [ "${COVERAGE:-}" = "1" ]; then
   fi
   # Report files are written into a bind mount owned by another user.
   umask 000
-  ./node_modules/.bin/tsc -p tsconfig.coverage.json --pretty false
+  # Emit maps beside a temporary tree, then copy them onto JavaScript the
+  # image already shipped. Replacing build/ outright would add route files
+  # for browsers this image did not install, and startup rejects those.
+  mapped="$(mktemp -d)"
+  ./node_modules/.bin/tsc -p tsconfig.coverage.json --pretty false --outDir "$mapped"
+  while IFS= read -r -d '' js; do
+    rel="${js#build/}"
+    mapped_js="$mapped/$rel"
+    if [ -f "$mapped_js" ]; then
+      cp "$mapped_js" "$js"
+      if [ -f "${mapped_js}.map" ]; then
+        cp "${mapped_js}.map" "${js}.map"
+      fi
+    fi
+  done < <(find build -name '*.js' -type f -print0)
+  rm -rf "$mapped"
   node scripts/build-bql.js
   # Excludes are in package.json "c8". An exclude flag would replace c8's
   # defaults. There is no coverage threshold.

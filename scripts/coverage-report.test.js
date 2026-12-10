@@ -22,6 +22,7 @@ test('test.sh is valid bash and keeps the uncovered mocha command', async () => 
   assert.match(source, /--reporter=json-summary/);
   assert.match(source, /--reporter=text-summary/);
   assert.match(source, /--reports-dir="\$\{COVERAGE_DIR:-coverage\}"/);
+  assert.match(source, /--outDir "\$mapped"/);
   assert.match(source, /&& kill -TERM \$xvfb/);
   assert.doesNotMatch(source, /--check-coverage|--100\b|--lines\b/);
 });
