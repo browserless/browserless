@@ -11,11 +11,13 @@
     </center>
   </a>
 
-  <h3>Deploy headless browsers in Docker. Run on our cloud or bring your own.</h3>
+  <h3>You write the script. We run the browsers, on your servers.</h3>
+
+  <p>Real browsers for AI agents and automation, in our cloud or yours.</p>
 
   <p>
-    <a href="https://browserless.io?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=try-on-cloud">
-      <img src="https://img.shields.io/badge/🧪_Try_on_Cloud-4A90E2?style=for-the-badge" alt="Try on Cloud" />
+    <a href="https://www.browserless.io/signup/email?plan=free&utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=cta-api-key">
+      <img src="https://img.shields.io/badge/🔑_Get_a_free_API_key-4A90E2?style=for-the-badge" alt="Get a free API key" />
     </a>
     &nbsp;&nbsp;
     <a href="#-get-started-in-seconds">
@@ -67,6 +69,7 @@
 - [Features](#-features)
 - [Customisable Deployment Options](#-customisable-deployment-options)
 - [Why Browserless?](#-why-browserless)
+- [More from Browserless](#-more-from-browserless)
 - [Licensing](#-licensing)
 
 ## 🚀 Get Started in Seconds!
@@ -125,7 +128,7 @@ await browser.close();
 
 </details>
 
-</br>
+<br>
 
 ### Output:
 
@@ -265,11 +268,25 @@ Missing fonts. Random crashes. Dependency hell. Lambda limits. You know the dril
 
 You still own your script. You still control your code. We just make sure the Browser runs smoothly, every time.
 
+## 🧭 More from Browserless
+
+- [`browserless-mcp`](https://github.com/browserless/browserless-mcp): give any AI agent a real browser through the Model Context Protocol.
+- [`browserless-cli`](https://github.com/browserless/browserless-cli): turn logins from your local browser into reusable cloud profiles, from your terminal.
+- [`bap-py`](https://github.com/browserless/bap-py): Python client for the Browser Automation Protocol (BAP).
+- Plugins: [Claude Code](https://github.com/browserless/claude-plugin), [Cursor](https://github.com/browserless/cursor-mcp-plugin), [Gemini CLI](https://github.com/browserless/gemini-extension), [n8n](https://github.com/browserless/n8n-nodes-browserless-api), [Dify](https://github.com/browserless/dify-plugin).
+- Framework examples: [LangChain](https://github.com/browserless/browserless-langchain), [LlamaIndex](https://github.com/browserless/browserless-llamaindex), [Agno](https://github.com/browserless/browserless-agno), [Mastra](https://github.com/browserless/mastra-cookbook).
+- [All repositories](https://github.com/browserless)
+
+[YouTube](https://www.youtube.com/@browserless) · [Blog](https://www.browserless.io/blog?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=footer) · [Changelog](https://www.browserless.io/changelog?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=footer) · [Status](https://status.browserless.io/) · [X](https://x.com/browserless) · [LinkedIn](https://www.linkedin.com/company/browserless)
+
 ## 📜 Licensing
 
 SPDX-License-Identifier: SSPL-1.0 OR Browserless Commercial License.
 
-If you want to use Browserless to build commercial sites, applications, or in a continuous-integration system that's closed-source then you'll need to purchase a commercial license. This allows you to keep your software proprietary whilst still using browserless. [You can purchase a commercial license here](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=licensing). A commercial license grants you:
+If you want to use Browserless to build commercial sites, applications, or in a continuous-integration system that's closed-source then you'll need to purchase a commercial license. This allows you to keep your software proprietary whilst still using browserless. [You can purchase a commercial license here](https://www.browserless.io/contact?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=licensing).
+
+<details>
+<summary><b>What a commercial license grants you</b></summary>
 
 - Priority support on issues and features.
 - On-premise running as well as running on public cloud providers for commercial/CI purposes for proprietary systems.
@@ -278,11 +295,11 @@ If you want to use Browserless to build commercial sites, applications, or in a 
 
 Not only does it grant you a license to run such a critical piece of infrastructure, but you are also supporting further innovation in this space and our ability to contribute to it.
 
+</details>
+
 If you are creating an open source application under a license compatible with the Server Side License 1.0, you may use Browserless under those terms.
 
 <div align="center">
-
-**Happy hacking!**
 
 Need help? Reach out to us at **support@browserless.io**
 
