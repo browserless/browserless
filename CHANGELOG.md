@@ -7,6 +7,20 @@
 
 * bump lint-staged from 17.6.3 to 17.7.0 in the minor-and-patch group ([#5754](https://github.com/browserless/browserless/issues/5754)) ([0dfe31b](https://github.com/browserless/browserless/commit/0dfe31b9ee0981965c88fb6cbc39bc9011c7bbfb))
 
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `26.0.0`
+- playwright-core: `1.65.2`, `1.64.1`, `1.63.0`, `1.62.1`, and `1.61.1`.
+- Chromium: `159.0.8154.6`
+- Chrome: `159.0.8154.58` (amd64 only)
+- Firefox: `159.0`
+- Webkit: `27.2`
+- Edge: `158.0.4370.61` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.66.0](https://github.com/browserless/browserless/compare/v2.65.2...v2.66.0) (2026-12-09)
 
 
