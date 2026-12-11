@@ -34,10 +34,11 @@ import {
 import { Page } from 'puppeteer-core';
 import { ServerResponse } from 'http';
 import { validateJavaScriptOptions } from './javascript-options.js';
+import { validateTagOptions } from './tag-options.js';
 
 export interface BodySchema {
-  addScriptTag?: Array<Parameters<Page['addScriptTag']>[0]>;
-  addStyleTag?: Array<Parameters<Page['addStyleTag']>[0]>;
+  addScriptTag?: Array<Omit<Parameters<Page['addScriptTag']>[0], 'path'>>;
+  addStyleTag?: Array<Omit<Parameters<Page['addStyleTag']>[0], 'path'>>;
   authenticate?: Parameters<Page['authenticate']>[0];
   bestAttempt?: bestAttempt;
   cookies?: Array<Parameters<Page['setCookie']>[0]>;
@@ -150,6 +151,7 @@ export default class ChromiumPDFPostRoute extends BrowserHTTPRoute {
       config.getBlockedURLPatterns(),
       config.getBlockedNetworkRanges(),
     );
+    validateTagOptions({ addScriptTag, addStyleTag, html, url }, config);
 
     const page = (await browser.newPage()) as UnwrapPromise<
       ReturnType<ChromiumCDP['newPage']>
