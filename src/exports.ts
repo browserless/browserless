@@ -16,6 +16,7 @@ export * from './router.js';
 export * from './sdk-utils.js';
 export * from './server.js';
 export * from './shim.js';
+export * from './telemetry.js';
 export * from './token.js';
 export * from './types.js';
 export * from './utils.js';

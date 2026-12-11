@@ -36,4 +36,5 @@ RUN npm clean-install --include=dev && \
 
 USER blessuser
 
+ENV BROWSERLESS_IMAGE=sdk
 CMD ["npm", "start"]

@@ -13,30 +13,47 @@ export class Metrics extends EventEmitter {
   protected running = 0;
   protected unhealthy = 0;
   protected error = 0;
+  protected lifetime = {
+    successful: 0,
+    error: 0,
+    timedout: 0,
+    queued: 0,
+    rejected: 0,
+    maxConcurrent: 0,
+  };
+  private lifetimeRunning = 0;
 
   addSuccessful(sessionTime: number): number {
     --this.running;
+    --this.lifetimeRunning;
+    ++this.lifetime.successful;
     this.sessionTimes.push(sessionTime);
     return ++this.successful;
   }
 
   addTimedout(sessionTime: number): number {
     --this.running;
+    --this.lifetimeRunning;
+    ++this.lifetime.timedout;
     this.sessionTimes.push(sessionTime);
     return ++this.timedout;
   }
 
   addError(sessionTime: number): number {
     --this.running;
+    --this.lifetimeRunning;
+    ++this.lifetime.error;
     this.sessionTimes.push(sessionTime);
     return ++this.error;
   }
 
   addQueued(): number {
+    ++this.lifetime.queued;
     return ++this.queued;
   }
 
   addRejected(): number {
+    ++this.lifetime.rejected;
     return ++this.rejected;
   }
 
@@ -50,12 +67,20 @@ export class Metrics extends EventEmitter {
 
   addRunning(): number {
     ++this.running;
+    this.lifetime.maxConcurrent = Math.max(
+      this.lifetime.maxConcurrent,
+      ++this.lifetimeRunning,
+    );
 
     if (this.concurrent < this.running) {
       this.concurrent = this.running;
     }
 
     return this.running;
+  }
+
+  public getLifetime() {
+    return { ...this.lifetime };
   }
 
   public get(): Omit<IBrowserlessStats, 'cpu' | 'memory'> {

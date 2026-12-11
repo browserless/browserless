@@ -40,4 +40,5 @@ RUN chown -R blessuser:blessuser $APP_DIR
 
 USER blessuser
 
+ENV BROWSERLESS_IMAGE=webkit
 CMD ["./scripts/start.sh"]
