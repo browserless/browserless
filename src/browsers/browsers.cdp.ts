@@ -21,10 +21,13 @@ import { EventEmitter } from 'events';
 import StealthPlugin from '@zorilla/puppeteer-extra-plugin-stealth';
 import { addExtra } from '@zorilla/puppeteer-extra';
 import getPort from 'get-port';
+import { hostname } from 'os';
 import httpProxy from 'http-proxy';
 import { makeDefaultScreenInfoArg } from '../utils.js';
 import path from 'path';
 import playwright from 'playwright-core';
+import { readlinkSync } from 'fs';
+import { rm } from 'fs/promises';
 
 import { SANDBOX_DISABLING_ARGS, applySandboxPolicy } from './sandbox.js';
 import { bridgeCDPContexts } from './cdp-context-bridge.js';
@@ -63,6 +66,40 @@ puppeteerStealth.use(
  * (`--disable-background-networking`) but not this one.
  */
 export const disableComponentUpdaterArg = '--disable-component-update';
+
+// Chrome already self-heals a same-host dead-pid lock on its own; only a
+// cross-host mismatch (e.g. a container restart) leaves it stuck, since
+// Chrome won't touch a lock recorded under "another computer." That's also
+// why clearing it is gated by CLEAR_CROSS_HOST_SINGLETON_LOCK: a different
+// hostname only safely implies a dead lock holder when nothing else can be
+// writing to this userDataDir, which isn't true for multiple live containers
+// sharing one profile over a mounted volume, see config.ts for details.
+const singletonLockFiles = [
+  'SingletonLock',
+  'SingletonCookie',
+  'SingletonSocket',
+];
+
+const clearStaleSingletonLock = async (
+  userDataDir: string,
+  clearCrossHost: boolean,
+) => {
+  if (!clearCrossHost) return;
+
+  let lockTarget: string;
+  try {
+    lockTarget = readlinkSync(path.join(userDataDir, 'SingletonLock'));
+  } catch {
+    return;
+  }
+  if (lockTarget.slice(0, lockTarget.lastIndexOf('-')) === hostname()) return;
+
+  await Promise.all(
+    singletonLockFiles.map((file) =>
+      rm(path.join(userDataDir, file), { force: true }),
+    ),
+  );
+};
 
 export class ChromiumCDP extends EventEmitter {
   protected config: Config;
@@ -492,6 +529,13 @@ export class ChromiumCDP extends EventEmitter {
     const launch = stealth
       ? puppeteerStealth.launch.bind(puppeteerStealth)
       : puppeteer.launch.bind(puppeteer);
+
+    if (this.userDataDir) {
+      await clearStaleSingletonLock(
+        this.userDataDir,
+        this.config.getClearCrossHostSingletonLock(),
+      );
+    }
 
     this.logger.debug(
       finalOptions,
