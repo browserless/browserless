@@ -70,6 +70,12 @@ jobs:
         run: node --test scripts/nvm-install.test.js
       - name: Test Xvfb startup configuration
         run: node --test scripts/start.test.js
+      - name: Test coverage report configuration
+        run: node --test scripts/coverage-report.test.js
+      - name: Test coverage pull request comment
+        run: node --test scripts/ci/coverage-comment.test.js
+      - name: Test Mocha timing reporter
+        run: node --test scripts/ci/mocha-timing-reporter.test.js
       - name: Test Dependabot merge eligibility
         run: node --test scripts/ci/dependabot-automerge.test.js
       - name: Run ESLint

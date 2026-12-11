@@ -8,18 +8,23 @@ workflows:
         - 'github/codeql-action@v4.39.5'
     '.github/workflows/docker-chrome.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/docker-chromium.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/docker-edge.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/docker-firefox.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/docker-multi.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/docker-publish-latest.yml': []
     '.github/workflows/docker-publish-stable.yml': []
@@ -32,6 +37,7 @@ workflows:
         - 'docker/setup-buildx-action@v4.4.1'
     '.github/workflows/docker-webkit.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
         - 'nick-fields/retry@v4.0.0'
     '.github/workflows/leak-check.yml':
         - 'actions/checkout@v7.0.1'
@@ -55,7 +61,10 @@ workflows:
         - 'actions/download-artifact@v8.0.2'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
-    '.github/workflows/pr-checks.yml': []
+    '.github/workflows/pr-checks.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/upload-artifact@v7.0.2'
     '.github/workflows/pr-prettier-check.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'

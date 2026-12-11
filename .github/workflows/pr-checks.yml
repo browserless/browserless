@@ -29,3 +29,51 @@ jobs:
 
   test-multi:
     uses: ./.github/workflows/docker-multi.yml # zizmor: ignore[self-repository] -- reusable workflow at this commit
+
+  # Runs after every leg, including failed ones, and updates one comment.
+  coverage-comment:
+    needs:
+      - test-chrome
+      - test-chromium
+      - test-edge
+      - test-firefox
+      - test-webkit
+      - test-multi
+    if: always() && !cancelled()
+    concurrency:
+      group: browserless-coverage-comment-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: false
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download coverage artifacts
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: coverage-*
+          path: coverage-artifacts
+
+      - name: Post or update the pull request comment
+        if: always() && !cancelled()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          COVERAGE_ROOT: coverage-artifacts
+          MERGED_LCOV: coverage-merged/lcov.info
+        run: node scripts/ci/coverage-comment.js
+
+      - name: Upload merged coverage
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-merged
+          path: coverage-merged/lcov.info
+          if-no-files-found: ignore
