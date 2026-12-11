@@ -365,6 +365,14 @@ describe('#getTokenFromRequest', () => {
     );
   });
 
+  it('falls back to the Authorization header when ?token= is empty', () => {
+    const req = {
+      headers: { authorization: 'Bearer abc-123' },
+      parsed: new URL('http://localhost/?token='),
+    } as unknown as Request;
+    expect(getTokenFromRequest(req)).to.equal('abc-123');
+  });
+
   it('ignores other schemes and schemes that only start with Bearer', () => {
     expect(getTokenFromRequest(withAuth('Digest abc-123'))).to.equal(null);
     expect(getTokenFromRequest(withAuth('BearerToken abc-123'))).to.equal(null);
