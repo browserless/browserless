@@ -19,9 +19,10 @@ export class FileSystem extends EventEmitter {
   }
 
   /**
-   * Appends contents to a file-path for persistance. File contents are
-   * encrypted before being saved to disk. Reads happen via the in-memory
-   * lookup of the internal map. Appends to the same path are serialized.
+   * Appends contents to a file path. Appends to the same path are serialized.
+   * To write encrypted files, configure a private key before constructing
+   * the FileSystem. Changing the token does not rotate the instance's key;
+   * migrate existing files separately before switching to a new key.
    *
    * @param path The filepath to persist contents to
    * @param newContent A string of new content to add to the file
@@ -50,6 +51,11 @@ export class FileSystem extends EventEmitter {
 
     const prior = this.writeChains.get(path) ?? Promise.resolve();
     const task = prior.then(async () => {
+      const key = this.currentAESKey;
+      if (shouldEncode && Config.isFallbackAESKey(key)) {
+        throw new Error('Encrypted writes require a private token or key');
+      }
+
       // Work on a copy — read() returns the live cached array, and the
       // cache must only reflect the new entry once the disk write has
       // succeeded, or a failed write leaves cache and file diverged.
@@ -61,7 +67,7 @@ export class FileSystem extends EventEmitter {
       }
 
       const encoded = shouldEncode
-        ? await encrypt(contents.join('\n'), this.currentAESKey)
+        ? await encrypt(contents.join('\n'), key)
         : contents.join('\n');
 
       await writeFile(path, encoded.toString());
@@ -100,6 +106,7 @@ export class FileSystem extends EventEmitter {
       return this.fsMap.get(path) as string[];
     }
     const contents = (await readFile(path).catch(() => '')).toString();
+    // Keep the original read key so existing files can still be recovered.
     const decoded =
       encoded && contents.length
         ? await decrypt(contents, this.currentAESKey)

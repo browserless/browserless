@@ -636,14 +636,24 @@ export class Config extends EventEmitter {
     return this.scratchDir;
   }
 
+  private static readonly fallbackAESSeed = 'browserless';
+
+  private static deriveAESKey(seed: string): Buffer {
+    return Buffer.from(seed.repeat(keyLength).substring(0, keyLength));
+  }
+
+  /** Identifies the legacy key, which is suitable only for reading old files. */
+  public static isFallbackAESKey(key: Buffer): boolean {
+    return key.equals(Config.deriveAESKey(Config.fallbackAESSeed));
+  }
+
   /**
    * Repeats the TOKEN parameter up to 24 characters so we can
    * do AES encoding for saving things to disk and generating
    * secure links.
    */
-  public getAESKey() {
-    const aesToken = this.token || 'browserless';
-    return Buffer.from(aesToken.repeat(keyLength).substring(0, keyLength));
+  public getAESKey(): Buffer {
+    return Config.deriveAESKey(this.token || Config.fallbackAESSeed);
   }
 
   public getMetricsJSONPath() {

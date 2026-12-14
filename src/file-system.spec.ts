@@ -1,4 +1,5 @@
 import { Config, FileSystem, noop } from '@browserless.io/browserless';
+import { rejects } from 'node:assert/strict';
 import { readFile, unlink } from 'fs/promises';
 import { expect } from 'chai';
 
@@ -6,6 +7,26 @@ const filePath = '/tmp/_browserless_test_fs_';
 
 describe('File-System', () => {
   afterEach(async () => unlink(filePath).catch(noop));
+
+  it('rejects encrypted writes when constructed without a token', async () => {
+    const config = new Config();
+    config.setToken(null);
+    const f = new FileSystem(config);
+
+    await rejects(f.append(filePath, 'first', true), /token/i);
+    config.setToken('test-token-configured-later');
+    await rejects(f.append(filePath, 'second', true), /token/i);
+    await rejects(readFile(filePath), { code: 'ENOENT' });
+  });
+
+  it('rejects encrypted writes when the configured token yields the legacy key', async () => {
+    const config = new Config();
+    config.setToken('browserless');
+    const f = new FileSystem(config);
+
+    await rejects(f.append(filePath, 'entry', true), /token/i);
+    await rejects(readFile(filePath), { code: 'ENOENT' });
+  });
 
   it('saves and encodes files', async () => {
     const mySecretContents = 'pony-foo';
@@ -21,10 +42,23 @@ describe('File-System', () => {
     expect(rawText.toString()).to.not.include(mySecretContents);
   });
 
+  it('keeps existing encrypted files readable after a token change', async () => {
+    const config = new Config();
+    config.setToken('test-original-persistence-token');
+    const reader = new FileSystem(config);
+    const writer = new FileSystem(config);
+    await writer.append(filePath, 'before', true);
+
+    config.setToken('test-replacement-token');
+    await writer.append(filePath, 'after', true);
+
+    expect(await reader.read(filePath, true)).to.eql(['before', 'after']);
+  });
+
   it('saves files without encoding', async () => {
     const mySecretContents = 'pony-foo';
     const config = new Config();
-    config.setToken('browserless.io');
+    config.setToken(null);
     const f = new FileSystem(config);
 
     await f.append(filePath, mySecretContents, false);
