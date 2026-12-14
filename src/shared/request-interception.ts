@@ -1,0 +1,55 @@
+import {
+  type Logger,
+  isBase64Encoded,
+  type rejectResourceTypes,
+  type requestInterceptors,
+} from '@browserless.io/browserless';
+import { compileRegex, interceptionBudget } from '../bql/patterns.js';
+import type { HTTPRequest } from 'puppeteer-core';
+
+export function createRequestHandler(
+  logger: Logger,
+  rejectPatterns: string[],
+  interceptors: requestInterceptors[],
+  rejectTypes: rejectResourceTypes[],
+) {
+  if (!rejectPatterns.length && !interceptors.length && !rejectTypes.length)
+    return;
+
+  const rejected = rejectPatterns.filter(Boolean).map(compileRegex);
+  const responses = interceptors.map(({ pattern, response }) => ({
+    pattern: compileRegex(pattern),
+    response,
+  }));
+  const session = Symbol();
+
+  return async (req: HTTPRequest): Promise<void> => {
+    if (req.isInterceptResolutionHandled()) return;
+    const url = req.url();
+    const budget = interceptionBudget(session);
+    const abort = () => {
+      if (req.isInterceptResolutionHandled()) return;
+      logger.debug(`Aborting request ${req.method()}: ${url}`);
+      return req.abort();
+    };
+
+    if (rejectTypes.includes(req.resourceType())) return abort();
+    for (const pattern of rejected) {
+      if ((await pattern.test(url, budget)) !== false) return abort();
+    }
+    for (const { pattern, response } of responses) {
+      const matched = await pattern.test(url, budget);
+      if (matched === undefined) return abort();
+      if (matched) {
+        if (req.isInterceptResolutionHandled()) return;
+        const body = response.body || undefined;
+        return req.respond({
+          ...response,
+          body:
+            body && isBase64Encoded(body) ? Buffer.from(body, 'base64') : body,
+        });
+      }
+    }
+    if (!req.isInterceptResolutionHandled()) return req.continue();
+  };
+}
