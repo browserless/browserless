@@ -59,6 +59,7 @@ export interface BQLBrowserAPIOptions {
   logger: Logger;
   req: Request;
   blockConsentModals: boolean;
+  closeOnPageDisconnect?: boolean;
 }
 export interface ConsoleEvent {
   type: string;
@@ -434,6 +435,7 @@ export class BQLBrowserAPI {
     this.logger = options.logger;
     this.req = options.req;
     this.blockConsentModals = options.blockConsentModals;
+    this.closeOnPageDisconnect = options.closeOnPageDisconnect ?? true;
     this.events.setMaxListeners(0);
   }
 
@@ -599,6 +601,34 @@ export class BQLBrowserAPI {
     });
     if (!response.ok) throw new Error('Unable to query browser targets');
     return response.json();
+  }
+
+  public async getTargetForConnection(targetId: string): Promise<Connection> {
+    const endpoint = this.browser.wsEndpoint();
+    if (!endpoint) throw new Error('Browser has no CDP endpoint');
+    return this.connect(
+      new URL(`/devtools/page/${encodeURIComponent(targetId)}`, endpoint).href,
+    );
+  }
+
+  public async navigateBackgroundTarget(
+    targetId: string,
+    url: string,
+    timeout?: number,
+  ): Promise<void> {
+    await this.assertNavigationAllowed(url);
+    const conn = await this.getTargetForConnection(targetId);
+    try {
+      await this.configureFetch(conn);
+      const { errorText } = await conn.send(
+        'Page.navigate',
+        { url },
+        { timeout: timeout ?? this.timeout },
+      );
+      if (errorText) throw new Error(errorText);
+    } finally {
+      conn.dispose();
+    }
   }
 
   protected async setupTarget(cdp: Connection, kind: string): Promise<void> {

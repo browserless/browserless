@@ -1,4 +1,5 @@
 export * from './api/browser-api.js';
+export * from './agent/index.js';
 export * from './browserql.js';
 export * from './context.js';
 export * from './module.js';

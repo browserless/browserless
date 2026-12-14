@@ -799,6 +799,7 @@ export const BrowserlessEdgeRoutes = {
 };
 
 export const BrowserlessChromiumRoutes = {
+  ChromiumAgentWebsocketRoute: 'ChromiumAgentWebsocketRoute',
   ChromiumBQLPostRoute: 'ChromiumBQLPostRoute',
   ChromiumBQLWebsocketRoute: 'ChromiumBQLWebsocketRoute',
   ChromiumBrowserWebSocketRoute: 'ChromiumBrowserWebSocketRoute',

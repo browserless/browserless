@@ -494,7 +494,7 @@ export class ChromiumCDP extends EventEmitter {
       : puppeteer.launch.bind(puppeteer);
 
     this.logger.debug(
-      finalOptions,
+      { ...finalOptions, env: undefined },
       `Launching ${this.constructor.name} Handler`,
     );
     this.browser = (await launch(finalOptions)) as Browser;

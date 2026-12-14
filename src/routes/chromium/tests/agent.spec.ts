@@ -1,0 +1,244 @@
+import { Browserless, Config, Hooks } from '@browserless.io/browserless';
+import { strict as assert } from 'node:assert';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+import WebSocket from 'ws';
+
+describe('Chromium agent WebSocket', function () {
+  let app: Browserless;
+  let fixture: Server;
+  let denied: Server;
+  let fixtureUrl: string;
+  let deniedUrl: string;
+  let deniedHits = 0;
+  let endpoint: string;
+  let launches = 0;
+  const token = 'local-agent-test-token';
+  const bytes = Buffer.from('fixture download\n');
+
+  class GuardedConfig extends Config {
+    override getBlockedNetworkRanges() {
+      return {
+        hostnames: ['localhost'],
+        ipv4Prefixes: ['127.'],
+        ipv6Prefixes: ['::1'],
+        protocols: [],
+      };
+    }
+    override getSelfNavigationHosts() {
+      return [...super.getSelfNavigationHosts(), new URL(fixtureUrl).host];
+    }
+  }
+
+  before(async () => {
+    denied = createServer((_req, res) => {
+      deniedHits++;
+      res.end('Should not be reached');
+    }).listen(0, '127.0.0.1');
+    await once(denied, 'listening');
+    deniedUrl = `http://127.0.0.1:${(denied.address() as AddressInfo).port}`;
+    fixture = createServer((req, res) => {
+      if (req.url === '/redirect') {
+        res.writeHead(302, { Location: deniedUrl });
+        res.end();
+        return;
+      }
+      if (req.url === '/download') {
+        res.writeHead(200, {
+          'Content-Disposition': 'attachment; filename="fixture.txt"',
+        });
+        res.end(bytes);
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
+        <input id="upload" type="file"><a id="download" href="/download">Download</a>
+        <div id="host"></div><script>host.attachShadow({mode:'open'}).innerHTML='<button>Hidden in shadow</button>'</script>`);
+    }).listen(0, '127.0.0.1');
+    await once(fixture, 'listening');
+    fixtureUrl = `http://127.0.0.1:${(fixture.address() as AddressInfo).port}`;
+    const config = new GuardedConfig();
+    const probe = createServer().listen(0, config.getHost());
+    await once(probe, 'listening');
+    config.setPort((probe.address() as AddressInfo).port);
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    config.setToken(token);
+    config.setConcurrent(1);
+    config.setQueued(0);
+    const hooks = new Hooks();
+    hooks.browser = async () => {
+      launches++;
+    };
+    app = new Browserless({ config, hooks });
+    await app.start();
+    endpoint = `ws://${config.getHost()}:${config.getPort()}/chromium/agent`;
+  });
+
+  after(async () => {
+    await app?.stop();
+    await new Promise<void>((resolve) => fixture.close(() => resolve()));
+    await new Promise<void>((resolve) => denied.close(() => resolve()));
+  });
+
+  it('refuses missing and invalid tokens without launching a browser', async () => {
+    const initial = launches;
+    for (const query of ['', '?token=invalid']) {
+      const client = new WebSocket(endpoint + query);
+      await assert.rejects(once(client, 'open'), /401/);
+    }
+    assert.equal(launches, initial);
+  });
+
+  it('runs ordered browser commands and returns a hint for unavailable methods', async () => {
+    const url = `${endpoint}?token=${token}`;
+    const client = new WebSocket(url, {
+      headers: { 'x-browserless-max-file-size-mb': '1' },
+    });
+    try {
+      await once(client, 'open');
+      let id = 0;
+      const call = async (method: string, params = {}) => {
+        const reply = once(client, 'message');
+        client.send(JSON.stringify({ id: ++id, method, params }));
+        const [data] = await reply;
+        const frame = JSON.parse(String(data));
+        assert.equal(frame.id, id);
+        return frame;
+      };
+
+      const competing = new WebSocket(url);
+      await assert.rejects(once(competing, 'open'), /429/);
+      for (const [message, expected] of [
+        ['{', 'Invalid JSON'],
+        ['{"method":"url"}', 'Missing required "id" or "method" field'],
+      ]) {
+        const reply = once(client, 'message');
+        client.send(message);
+        const [data] = await reply;
+        assert.deepEqual(JSON.parse(String(data)), {
+          id: null,
+          error: { message: expected },
+        });
+      }
+      assert.equal(
+        (await call('goto', { url: fixtureUrl })).result.status,
+        200,
+      );
+      const { result } = await call('snapshot');
+      assert.ok(
+        result.elements.every(
+          (element: { selector: string }) => !element.selector.startsWith('< '),
+        ),
+      );
+      const next = result.elements.find(
+        (element: { name?: string }) => element.name === 'Next',
+      );
+      assert.ok(next);
+      assert.equal(
+        (await call('click', { selector: next.selector })).error,
+        undefined,
+      );
+      assert.equal(
+        (await call('text', { selector: '#next' })).result.text,
+        'Clicked',
+      );
+
+      const { result: created } = await call('createTab', {
+        url: 'data:text/html,second',
+        activate: false,
+      });
+      const { result: tabs } = await call('getTabs');
+      assert.equal(tabs.tabs.length, 2);
+      assert.equal(
+        tabs.tabs.find(
+          (tab: { targetId: string }) => tab.targetId === created.targetId,
+        ).active,
+        false,
+      );
+      assert.equal(
+        (await call('switchTab', { targetId: created.targetId })).error,
+        undefined,
+      );
+      assert.equal(
+        (await call('closeTab', { targetId: created.targetId })).error,
+        undefined,
+      );
+      assert.equal((await call('getTabs')).result.tabs.length, 1);
+
+      assert.deepEqual(
+        (
+          await call('uploadFile', {
+            selector: '#upload',
+            files: [{ name: 'fixture.txt', content: bytes.toString('base64') }],
+          })
+        ).result,
+        { ok: true },
+      );
+      assert.equal(
+        (
+          await call('evaluate', {
+            content: 'document.querySelector("#upload").files[0].name',
+          })
+        ).result.value,
+        'fixture.txt',
+      );
+      assert.equal(
+        (
+          await call('uploadFile', {
+            selector: '#upload',
+            files: [
+              { content: Buffer.alloc(1024 * 1024 + 3).toString('base64') },
+            ],
+          })
+        ).result.error,
+        'FileTooLarge',
+      );
+
+      assert.equal(
+        (await call('click', { selector: '#download' })).error,
+        undefined,
+      );
+      const deadline = Date.now() + 5000;
+      let downloaded;
+      do {
+        const {
+          result: { downloads },
+        } = await call('getDownloads');
+        downloaded = downloads.find(
+          (download: { data?: string }) => download.data,
+        );
+        if (!downloaded) await delay(50);
+      } while (!downloaded && Date.now() < deadline);
+      assert.deepEqual(downloaded, {
+        filename: 'fixture.txt',
+        mimeType: 'text/plain',
+        size: bytes.length,
+        data: bytes.toString('base64'),
+      });
+      assert.deepEqual((await call('getDownloads')).result.downloads, []);
+
+      for (const url of [deniedUrl, 'file:///disallowed-fixture.html']) {
+        assert.equal(
+          (await call('createTab', { url, activate: false })).error.message,
+          'Navigation is blocked',
+        );
+        assert.equal((await call('getTabs')).result.tabs.length, 1);
+      }
+      const redirect = await call('goto', { url: `${fixtureUrl}/redirect` });
+      assert.notEqual(redirect.result?.status, 200);
+      assert.ok(!(await call('url')).result.url.startsWith(deniedUrl));
+      assert.equal(deniedHits, 0);
+
+      assert.deepEqual((await call('solve')).error, {
+        code: 'UNKNOWN_METHOD',
+        message:
+          'Unknown method: solve. This method may require Browserless cloud or enterprise.',
+        retryable: false,
+      });
+    } finally {
+      client.terminate();
+    }
+  });
+});
