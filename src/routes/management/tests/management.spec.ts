@@ -791,6 +791,29 @@ describe('Management APIs', function () {
         expect(res.headers.get('content-type')).to.equal('text/html');
       });
     });
+
+    it('only serves public assets for HTTP request targets', async () => {
+      await start();
+
+      const statusFor = (target: string) =>
+        new Promise<number | undefined>((resolve, reject) => {
+          http
+            .get({ hostname: 'localhost', port: 3000, path: target }, (res) => {
+              res.resume().on('end', () => resolve(res.statusCode));
+            })
+            .on('error', reject);
+        });
+
+      expect(await statusFor('http://localhost:3000/docs/index.html')).to.equal(
+        200,
+      );
+      expect(await statusFor('example://localhost/docs/index.html')).to.equal(
+        404,
+      );
+      expect(
+        await statusFor('example://localhost/docs/index.html?token=example'),
+      ).to.equal(404);
+    });
   });
 
   it('allows requests to /config', async () => {

@@ -16,13 +16,34 @@ import { createReadStream, promises as fs } from 'fs';
 import { ServerResponse } from 'http';
 import path from 'path';
 
-const pathMap: Map<
-  string,
-  {
-    contentType: string | undefined;
-    path: string;
-  }
-> = new Map();
+const isWithin = (root: string, file: string): boolean => {
+  const relative = path.relative(root, file);
+  return (
+    relative !== '' &&
+    relative !== '..' &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  );
+};
+
+const findFiles = async (root: string, pathname: string) => {
+  const realRoot = await fs.realpath(root).catch(() => undefined);
+  if (!realRoot) return [];
+
+  const prefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
+  const file = path.join(root, pathname);
+  const matches = await Promise.all(
+    [file, path.join(file, 'index.html')].map(async (candidate) => {
+      if (!isWithin(root, candidate)) return;
+      const resolved = await fs.realpath(candidate).catch(() => undefined);
+      if (resolved?.startsWith(prefix) && (await fileExists(resolved))) {
+        return { candidate, resolved };
+      }
+      return undefined;
+    }),
+  );
+  return matches.filter((match) => match !== undefined);
+};
 
 // Server-side patch for the archived debugger UI's stale ?token= bug
 // (#5560) — merges the token into an existing same-host baseURL, leaving
@@ -64,7 +85,6 @@ const streamFile = (
       .on('error', (error) => {
         if (error) {
           logger.error(`Error finding file ${file}, sending 404`);
-          pathMap.delete(file);
           return reject(
             new NotFound(`Request for file "${file}" was not found`),
           );
@@ -116,12 +136,6 @@ export default class StaticGetRoute extends HTTPRoute {
       res.setHeader('Cache-Control', 'no-store');
     }
 
-    const fileCache = pathMap.get(pathname);
-
-    if (fileCache && !resetDebuggerSettings) {
-      return streamFile(logger, res, fileCache.path, fileCache.contentType);
-    }
-
     if (pathname === '/.well-known/appspecific/com.chrome.devtools.json') {
       const payload = JSON.stringify({
         workspace: {
@@ -134,16 +148,6 @@ export default class StaticGetRoute extends HTTPRoute {
       return;
     }
 
-    const sdkDir = this.staticSDKDir();
-    const file = path.join(config.getStatic(), pathname);
-    const indexFile = path.join(file, 'index.html');
-    const locations = [file, indexFile];
-
-    if (sdkDir) {
-      const sdkPath = path.join(sdkDir, pathname);
-      locations.push(...[sdkPath, path.join(sdkPath, 'index.html')]);
-    }
-
     if (
       (pathname === '/debugger' || pathname.startsWith('/debugger/')) &&
       !(await config.hasDebugger())
@@ -153,30 +157,31 @@ export default class StaticGetRoute extends HTTPRoute {
       );
     }
 
-    const foundFilePaths = (
-      await Promise.all(
-        locations.map((l) => fileExists(l).then((e) => (e ? l : undefined))),
-      )
-    ).filter((_) => !!_) as string[];
+    const roots = [config.getStatic()];
+    const sdkDir = this.staticSDKDir();
+    if (sdkDir) roots.push(sdkDir);
+    const files = (
+      await Promise.all(roots.map((root) => findFiles(root, pathname)))
+    ).flat();
 
-    if (!foundFilePaths.length) {
+    if (!files.length) {
       throw new NotFound(
         `No route or file found for resource ${req.method}: ${pathname}`,
       );
     }
 
-    if (foundFilePaths.length > 1) {
+    if (files.length > 1) {
       logger.warn(
         `Multiple files found for request to "${pathname}". Only the first file is served, so please name your files uniquely.`,
       );
     }
 
-    const [foundFilePath] = foundFilePaths;
+    const [{ candidate, resolved }] = files;
 
     // If we resolved to a directory's index.html but the pathname lacks a
     // trailing slash, redirect so relative asset URLs resolve correctly.
     if (
-      foundFilePath.endsWith('/index.html') &&
+      path.basename(candidate) === 'index.html' &&
       !pathname.endsWith('/') &&
       !pathname.endsWith('/index.html')
     ) {
@@ -198,26 +203,18 @@ export default class StaticGetRoute extends HTTPRoute {
       logger.debug(
         `Serving debugger index with a localStorage reset script injected, since a valid token was provided`,
       );
-      const html = await fs.readFile(foundFilePath, 'utf-8');
+      const html = await fs.readFile(resolved, 'utf-8');
       res.setHeader('Content-Type', 'text/html');
       res.end(injectDebuggerTokenResetScript(html, logger));
       return;
     }
 
-    logger.debug(`Found new file "${foundFilePath}", caching path and serving`);
-
-    const contentType = mimeTypes.get(path.extname(foundFilePath));
-
-    if (contentType) {
-      res.setHeader('Content-Type', contentType);
-    }
-
-    // Cache the file as being found so we don't have to call 'stat'
-    pathMap.set(pathname, {
-      contentType,
-      path: foundFilePath,
-    });
-
-    return streamFile(logger, res, foundFilePath, contentType);
+    logger.debug(`Serving static file "${resolved}"`);
+    return streamFile(
+      logger,
+      res,
+      resolved,
+      mimeTypes.get(path.extname(candidate)),
+    );
   }
 }
