@@ -69,10 +69,10 @@
     "http-proxy": "^1.18.1",
     "lighthouse": "^13.8.0",
     "micromatch": "^4.0.8",
-    "playwright-1.61": "npm:playwright-core@1.61.1",
     "playwright-1.62": "npm:playwright-core@1.62.1",
     "playwright-1.63": "npm:playwright-core@1.63.0",
     "playwright-1.64": "npm:playwright-core@1.64.1",
+    "playwright-1.65": "npm:playwright-core@1.65.2",
     "playwright-core": "1.66.0",
     "puppeteer-core": "26.1.0",
     "queue": "^7.0.0",
@@ -115,11 +115,11 @@
   },
   "playwrightVersions": {
     "default": "playwright-core",
-    "1.65": "playwright-core",
+    "1.66": "playwright-core",
+    "1.65": "playwright-1.65",
     "1.64": "playwright-1.64",
     "1.63": "playwright-1.63",
-    "1.62": "playwright-1.62",
-    "1.61": "playwright-1.61"
+    "1.62": "playwright-1.62"
   },
   "engines": {
     "node": ">=24",
