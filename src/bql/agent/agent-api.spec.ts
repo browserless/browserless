@@ -99,4 +99,31 @@ describe('AgentAPI extension hooks', () => {
     assert.equal(api.getStepCount(), 2);
     await api.dispose();
   });
+
+  it('closes the context when a subclass disposal hook fails', async () => {
+    class FailingAgentAPI extends AgentAPI {
+      protected override async disposeBeforeContextClose() {
+        throw new Error('hook failed');
+      }
+    }
+    let closed = false;
+    const context = {
+      getRequest: () => ({ headers: {} }),
+      getBrowser: async () => ({ getCurrentTargetId: () => null }),
+      close: async () => {
+        closed = true;
+      },
+    } as unknown as Context;
+    const api = new FailingAgentAPI(
+      context,
+      {} as never,
+      { error() {} } as never,
+      {},
+      'initial-target',
+      0,
+    );
+
+    await assert.rejects(api.dispose(), /hook failed/);
+    assert.equal(closed, true);
+  });
 });

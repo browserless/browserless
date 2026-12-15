@@ -240,11 +240,14 @@ export class AgentAPI<C extends Context = Context> {
     await this.cleanupDownloads().catch((error) =>
       this.logger.error('Agent download cleanup error:', error),
     );
-    await this.disposeBeforeContextClose();
     try {
-      await this.context.close();
-    } catch (error) {
-      this.logger.error('Agent context close error:', error);
+      await this.disposeBeforeContextClose();
+    } finally {
+      await this.context
+        .close()
+        .catch((error) =>
+          this.logger.error('Agent context close error:', error),
+        );
     }
   }
 
