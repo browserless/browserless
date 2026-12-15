@@ -29,6 +29,7 @@ static/docs/assets/
 
 # Coverage
 coverage
+.coverage-map.*
 
 # Dev Files
 *.env*

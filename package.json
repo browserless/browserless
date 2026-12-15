@@ -25,7 +25,7 @@
     "build:schemas": "node scripts/build-schemas.js",
     "build:openapi": "node scripts/build-open-api.js",
     "build:ts": "tsc && node scripts/build-bql.js",
-    "build:tests": "npm run build:ts && npm run build:function && npm run install:debugger",
+    "build:tests": "tsc -p tsconfig.coverage.json --pretty false && node scripts/build-bql.js && npm run build:function && npm run install:debugger",
     "changelog:versions": "node scripts/changelog-browser-versions.js",
     "clean": "node scripts/clean.js",
     "dev": "npm run build:dev && env-cmd -f .env node build",
@@ -38,7 +38,7 @@
     "prepack": "npm run build:dev",
     "prettier": "prettier '{src,functions,scripts,bin,external,.github}/**/*.{js,ts,json,yml,yaml,md}' --log-level error --write",
     "test": "npm run build:tests && cross-env DEBUG=quiet mocha",
-    "coverage": "npm run build:ts && c8 --reporter=text --reporter=html --reporter=lcov cross-env DEBUG=quiet mocha",
+    "coverage": "tsc -p tsconfig.coverage.json --pretty false && node scripts/build-bql.js && npm run build:function && c8 --reporter=text --reporter=html --reporter=lcov --reporter=json-summary cross-env DEBUG=quiet mocha",
     "start": "env-cmd -f .env node build",
     "prepare": "husky"
   },
@@ -133,6 +133,25 @@
     "spec": "build/**/*.spec.js",
     "timeout": 45000,
     "slow": 5000
+  },
+  "c8": {
+    "exclude-after-remap": true,
+    "exclude": [
+      "coverage/**",
+      "packages/*/test{,s}/**",
+      "**/*.d.ts",
+      "test{,s}/**",
+      "test{,-*}.{js,cjs,mjs,ts,tsx,jsx}",
+      "**/*{.,-}test.{js,cjs,mjs,ts,tsx,jsx}",
+      "**/__tests__/**",
+      "**/{ava,babel,nyc}.config.{js,cjs,mjs}",
+      "**/jest.config.{js,cjs,mjs,ts}",
+      "**/{karma,rollup,webpack}.config.js",
+      "**/.{eslint,mocha}rc.{js,cjs}",
+      "**/*.spec.js",
+      "**/*.spec.ts",
+      "**/scripts/**"
+    ]
   },
   "prettier": {
     "semi": true,

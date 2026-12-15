@@ -67,6 +67,7 @@
 - [Features](#-features)
 - [Customisable Deployment Options](#-customisable-deployment-options)
 - [Why Browserless?](#-why-browserless)
+- [Tests and coverage](#tests-and-coverage)
 - [Licensing](#-licensing)
 
 ## 🚀 Get Started in Seconds!
@@ -264,6 +265,14 @@ Missing fonts. Random crashes. Dependency hell. Lambda limits. You know the dril
 **Browserless solves this** by handling browsers as a managed service — locally or in our cloud — so you can focus on automation, not infrastructure. We've taken care of the hard parts: system packages, font libraries, security patches, scaling strategies, and CVEs.
 
 You still own your script. You still control your code. We just make sure the Browser runs smoothly, every time.
+
+## Tests and coverage
+
+`npm test` compiles the project and runs Mocha. `npm run coverage` compiles with source maps (`tsconfig.coverage.json`, not the production `tsconfig.json`) and writes a c8 report under `coverage/`.
+
+Open `coverage/lcov-report/index.html` in a browser for per-file numbers. `coverage/coverage-summary.json` has the same totals under `total` for `lines`, `statements`, `functions`, and `branches`. Paths are `src/**/*.ts`. Spec files and `scripts/**` are omitted.
+
+Pull requests run the full suite, with report-only coverage, on the multi image and on Chrome arm64. Chrome amd64, Chromium, Edge, Firefox, and WebKit build the same images and run only tests tagged `@smoke` (the image boots with its own routes, a WebSocket session loads a page, and Chromium-based images make one HTTP call). Those smoke legs upload timings and do not add to the coverage union. One pull-request comment, reused across runs, shows the union of the full legs, a per-leg table including lines covered only by that full leg, and a collapsed per-file table. Fork pull requests do not get that comment. Nothing fails on a coverage percentage, and the report is not sent to a third-party service.
 
 ## 📜 Licensing
 

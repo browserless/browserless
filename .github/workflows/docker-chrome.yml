@@ -46,10 +46,25 @@ jobs:
           retry_wait_seconds: 30
           command: docker build --build-arg VERSION="$NODE_VERSION" -f ./docker/chrome/Dockerfile -t ghcr.io/browserless/chrome:"$NODE_VERSION" .
 
+      # Coverage is outside the retry command's summary writes. Each attempt
+      # replaces $RUNNER_TEMP/coverage before docker starts.
       - name: Test the Chrome image
+        id: test
         uses: nick-fields/retry@v4.0.0
         with:
-          timeout_minutes: 10
+          timeout_minutes: 15
           max_attempts: 5
           retry_wait_seconds: 30
-          command: docker run --ipc=host -e CI=true --entrypoint ./scripts/test.sh ghcr.io/browserless/chrome:"$NODE_VERSION"
+          command: bash scripts/ci/${{ matrix.platform == 'linux/arm64' && 'run-covered-tests.sh' || 'run-smoke-tests.sh' }} "ghcr.io/browserless/chrome:$NODE_VERSION"
+
+      - name: Summarize coverage
+        if: steps.test.outcome == 'success' && matrix.platform == 'linux/arm64'
+        run: node scripts/ci/coverage-step-summary.js
+
+      - name: Upload coverage report
+        if: steps.test.outcome == 'success'
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-chrome-${{ matrix.platform == 'linux/arm64' && 'arm64' || 'amd64' }}
+          path: ${{ runner.temp }}/coverage
+          if-no-files-found: warn

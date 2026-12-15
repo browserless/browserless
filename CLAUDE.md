@@ -143,7 +143,14 @@ npm test
 
 # Run specific test file
 npx mocha build/src/routes/chromium/tests/pdf.spec.js
+
+# Report-only coverage (no threshold). Open coverage/lcov-report/index.html
+# or read totals from coverage/coverage-summary.json (`total.lines` and the
+# statements, functions, and branches entries). Paths are src/**/*.ts.
+npm run coverage
 ```
+
+`tsconfig.json` does not emit source maps, so `npm run build` (the Docker image and the published package) stays free of `.map` files. Test builds and `npm run coverage` use `tsconfig.coverage.json`. CI sets `COVERAGE=1` on the multi image and on Chrome arm64 (`scripts/ci/run-covered-tests.sh`). The runtime image does not contain `src/`, so those legs bind-mount it and overlay source maps onto JavaScript the image already shipped. Maps are compiled next to `build/` so their relative paths stay `../src/...`. Chrome amd64, Chromium, Edge, Firefox, and WebKit run `scripts/ci/run-smoke-tests.sh` (`--grep @smoke`) and upload timings without a coverage report. `pr-checks.yml` merges the full-leg lcov files into one comment (marker `<!-- browserless-chrome-coverage -->`), labels each leg `full` or `smoke`, and uploads `coverage-merged`. `pull-requests: write` is only on that comment job. Retries replace a leg's report directory and do not add a second comment.
 
 ## Code Style
 
