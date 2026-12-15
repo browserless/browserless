@@ -6,8 +6,42 @@ import { isMatch } from '../../utils.js';
 const isDeepSelector = (s: string) => s.startsWith('< ');
 
 const attributePattern = /\[([\^\*\$a-zA-Z0-9_-]+)(?:="([^"]*)")?\]/gi;
-const attributeSpanPattern =
-  /\[(?:[^\]"'`\\]|\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)*\]/g;
+
+// Walk each span once, including malformed input. Quoted closing brackets and
+// escaped characters are literal; an unfinished span remains visible to validation.
+function replaceAttributeSpans(
+  selector: string,
+  replace: (attribute: string) => string,
+): string {
+  const parts: string[] = [];
+  let end = 0;
+  let start = selector.indexOf('[');
+  while (start !== -1) {
+    let quote = '';
+    let i = start + 1;
+    for (; i < selector.length; i++) {
+      const char = selector[i];
+      if (char === '\\') {
+        i++;
+      } else if (quote) {
+        if (char === quote) quote = '';
+      } else if (char === '"' || char === "'" || char === '`') {
+        quote = char;
+      } else if (char === ']') {
+        break;
+      }
+    }
+    if (i >= selector.length) break;
+    parts.push(
+      selector.slice(end, start),
+      replace(selector.slice(start, i + 1)),
+    );
+    end = i + 1;
+    start = selector.indexOf('[', end);
+  }
+  parts.push(selector.slice(end));
+  return parts.join('');
+}
 
 const escapeAttributePipes = (value: string) =>
   value.replace(/(\\*)\|/g, (pipe, backslashes: string) =>
@@ -45,7 +79,7 @@ type ParseResult = {
 
 // Helper function to parse a single selector part
 function parseSelectorPart(selector: string) {
-  const syntax = selector.replace(attributeSpanPattern, ' ');
+  const syntax = replaceAttributeSpans(selector, () => ' ');
   selector = selector.replace(/\`|\'/gi, '"');
   const result = {
     tag: null as string | null,
@@ -122,7 +156,7 @@ export function parse(selector: string): ParseResult {
     const pseudoParts: string[] = [];
     // Attribute values are data, not pipe combinators or pseudo-classes.
     // Honor quoted closing brackets and escaped quotes when removing them.
-    const syntax = part.replace(attributeSpanPattern, (attribute) => {
+    const syntax = replaceAttributeSpans(part, (attribute) => {
       // Only hide pseudo-class syntax if extraction retains the attribute.
       if (
         attribute.replace(/\`|\'/gi, '"').replace(attributePattern, '') !== ''
@@ -179,8 +213,9 @@ export function parse(selector: string): ParseResult {
 
       if (allowedPseudoNames.includes(pseudoName)) {
         // Validate the parameter is a simple number
-        const param = pseudo.match(/\((.*)\)/)?.[1];
-        if (param && /^\d+$/.test(param.trim())) {
+        const end = pseudo.lastIndexOf(')');
+        const param = pseudo.slice(pseudoName.length + 1, end);
+        if (end > pseudoName.length && /^\d+$/.test(param.trim())) {
           continue; // Valid nth-child with number parameter
         }
       }

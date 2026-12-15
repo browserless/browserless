@@ -1,6 +1,29 @@
 import { expect } from 'chai';
 import { countMatches, parse } from './deep-selector.js';
 
+describe('deep-selector syntax', () => {
+  it('treats quoted brackets, pipes, and punctuation as attribute data', () => {
+    const { selectors } = parse(
+      `< button[data-id="a]|b:#c.d"].active:nth-child(12)`,
+    );
+    expect(selectors[0]).to.deep.equal({
+      tag: 'button',
+      id: null,
+      classes: ['active'],
+      attributes: { 'data-id': 'a]|b:#c.d' },
+    });
+  });
+
+  it('keeps malformed attribute syntax visible to validation', () => {
+    expect(() => parse('< button[data-id="incomplete|value')).to.throw(
+      'Un-allowed character',
+    );
+    expect(() => parse('< button:nth-child(12')).to.throw(
+      'Un-allowed pseudo-class',
+    );
+  });
+});
+
 describe('deep-selector: countMatches iframe URL filter', function () {
   it('reads the iframe src from flattened attributes and counts only matches in the matching frame', function () {
     // parentFrame.attributes is a flat [name, value, …] array — countMatches must
