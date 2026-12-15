@@ -12,7 +12,7 @@ import {
   timer,
 } from 'rxjs';
 import { join, resolve, sep } from 'path';
-import { mkdtemp, readFile, rm, unlink } from 'fs/promises';
+import { mkdtemp, readFile, rm, stat, unlink } from 'fs/promises';
 import { ProtocolError } from 'puppeteer-core';
 import Queue from 'queue';
 import { WebSocket } from 'ws';
@@ -580,21 +580,25 @@ export class AgentAPI<C extends Context = Context> {
           }
 
           try {
-            const data = await readFile(filePath);
+            // Completed Chromium downloads already have their final size on disk.
+            const { size } = await stat(filePath);
             const base = {
               filename: d.filename,
               mimeType: inferMimeType(d.filename),
-              size: data.byteLength,
+              size,
             };
             downloads.push(
-              data.byteLength > maxBytes
+              size > maxBytes
                 ? {
                     ...base,
                     error: 'FileTooLarge',
                     maxBytes,
                     sourceUrl: d.url,
                   }
-                : { ...base, data: data.toString('base64') },
+                : {
+                    ...base,
+                    data: (await readFile(filePath)).toString('base64'),
+                  },
             );
           } catch (e) {
             downloads.push({
