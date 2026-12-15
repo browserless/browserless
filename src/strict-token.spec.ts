@@ -173,6 +173,36 @@ describe('STRICT_TOKEN_USE', () => {
     });
   });
 
+  describe('empty ?token= with a Bearer header', () => {
+    let browserless: Browserless | undefined;
+
+    afterEach(async () => {
+      await browserless?.stop();
+      browserless = undefined;
+    });
+
+    it('authenticates via the header on a route that validates its query', async () => {
+      const config = new Config();
+      config.setToken('browserless');
+      config.setPort(await getPort());
+      browserless = new Browserless({ config, metrics: new Metrics() });
+      await browserless.start();
+      const base = `http://localhost:${config.getPort()}`;
+      const headers = { authorization: 'Bearer browserless' };
+
+      const sessions = await fetch(`${base}/sessions?token=`, { headers });
+      expect(sessions.status).to.equal(200);
+      expect((await fetch(`${base}/sessions?token=`)).status).to.equal(401);
+
+      const content = await fetch(`${base}/chromium/content?token=`, {
+        body: JSON.stringify({ html: '<p>hi</p>' }),
+        headers: { ...headers, 'content-type': 'application/json' },
+        method: 'POST',
+      });
+      expect(content.status).to.not.be.oneOf([400, 401]);
+    });
+  });
+
   describe('entrypoint', () => {
     const run = (env: Record<string, string>) =>
       new Promise<{ code: number | null; stderr: string }>((resolve) => {

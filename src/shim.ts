@@ -36,14 +36,18 @@ export function moveTokenToHeader(
   const searchParams = new URLSearchParams(requestUrl.slice(queryStart + 1));
   const token = searchParams.get('token');
 
-  if (token) {
+  if (token !== null) {
+    // An empty ?token= carries no credential, but it would still fail routes
+    // that validate their query, so it is stripped too.
     searchParams.delete('token');
-    // Preserved separately so downstream code can tell this exact value
-    // apart from whatever ends up in the token header below.
-    (req as Request).queryToken = token;
-    req.headers[tokenHeader] =
-      req.headers[tokenHeader] ??
-      (tokenHeader === 'authorization' ? `Bearer ${token}` : token);
+    if (token) {
+      // Preserved separately so downstream code can tell this exact value
+      // apart from whatever ends up in the token header below.
+      (req as Request).queryToken = token;
+      req.headers[tokenHeader] =
+        req.headers[tokenHeader] ??
+        (tokenHeader === 'authorization' ? `Bearer ${token}` : token);
+    }
     const search = searchParams.toString();
     req.url = `${rawPathname || '/'}${search ? `?${search}` : ''}`;
   }
