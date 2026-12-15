@@ -832,17 +832,56 @@ describe('Management APIs', function () {
     );
   });
 
-  it('allows requests to /metrics/total', async () => {
-    await start();
-
-    await fetch('http://localhost:3000/metrics/total?token=6R0W53R135510').then(
-      async (res) => {
-        expect(res.headers.get('content-type')).to.equal(
-          'application/json; charset=UTF-8',
-        );
-        expect(res.status).to.equal(200);
-      },
+  it('aggregates retained metrics and preserves session duration order', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'metrics-total-'));
+    const config = new Config();
+    const metricsPath = config.setMetricsJSONPath(
+      path.join(dir, 'metrics.json'),
     );
+    const first = new Metrics();
+    first.addRunning();
+    first.addRunning();
+    first.addSuccessful(900);
+    first.addError(300);
+    const second = new Metrics();
+    second.addRunning();
+    second.addTimedout(900);
+    second.addQueued();
+
+    try {
+      await writeFile(
+        metricsPath,
+        [first.get(), second.get()].map((m) => JSON.stringify(m)).join('\n'),
+      );
+      await start({ config });
+
+      const res = await fetch(
+        'http://localhost:3000/metrics/total?token=6R0W53R135510',
+      );
+      expect(res.headers.get('content-type')).to.equal(
+        'application/json; charset=UTF-8',
+      );
+      expect(res.status).to.equal(200);
+      expect(await res.json()).to.deep.equal({
+        error: 1,
+        estimatedMonthlyUnits: 12960,
+        maxConcurrent: 2,
+        maxTime: 900,
+        meanTime: 750,
+        minTime: 0,
+        minutesOfMetricsAvailable: 10,
+        queued: 1,
+        rejected: 0,
+        sessionTimes: [900, 300, 900],
+        successful: 1,
+        timedout: 1,
+        totalTime: 2100,
+        unhealthy: 0,
+        units: 3,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('allows requests to /pressure', async () => {

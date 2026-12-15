@@ -34,23 +34,29 @@ export default class MetricsTotalGetRoute extends HTTPRoute {
     ).map((m) => JSON.parse(m));
     const availableMetrics = metrics.length;
     const totals: IBrowserlessMetricTotals = metrics.reduce(
-      (accum, metric) => ({
-        error: accum.error + metric.error,
-        estimatedMonthlyUnits: accum.estimatedMonthlyUnits,
-        maxConcurrent: Math.max(accum.maxConcurrent, metric.maxConcurrent),
-        maxTime: Math.max(accum.maxTime, metric.maxTime),
-        meanTime: accum.meanTime + metric.meanTime,
-        minTime: Math.min(accum.minTime, metric.minTime),
-        minutesOfMetricsAvailable: accum.minutesOfMetricsAvailable + 5,
-        queued: accum.queued + metric.queued,
-        rejected: accum.rejected + metric.rejected,
-        sessionTimes: [...accum.sessionTimes, ...metric.sessionTimes],
-        successful: accum.successful + metric.successful,
-        timedout: accum.timedout + metric.timedout,
-        totalTime: accum.totalTime + metric.totalTime,
-        unhealthy: accum.unhealthy + metric.unhealthy,
-        units: accum.units + metric.units,
-      }),
+      (accum, metric) => {
+        for (const time of metric.sessionTimes) {
+          accum.sessionTimes.push(time);
+        }
+
+        return {
+          error: accum.error + metric.error,
+          estimatedMonthlyUnits: accum.estimatedMonthlyUnits,
+          maxConcurrent: Math.max(accum.maxConcurrent, metric.maxConcurrent),
+          maxTime: Math.max(accum.maxTime, metric.maxTime),
+          meanTime: accum.meanTime + metric.meanTime,
+          minTime: Math.min(accum.minTime, metric.minTime),
+          minutesOfMetricsAvailable: accum.minutesOfMetricsAvailable + 5,
+          queued: accum.queued + metric.queued,
+          rejected: accum.rejected + metric.rejected,
+          sessionTimes: accum.sessionTimes,
+          successful: accum.successful + metric.successful,
+          timedout: accum.timedout + metric.timedout,
+          totalTime: accum.totalTime + metric.totalTime,
+          unhealthy: accum.unhealthy + metric.unhealthy,
+          units: accum.units + metric.units,
+        };
+      },
       {
         error: 0,
         estimatedMonthlyUnits: 0,
