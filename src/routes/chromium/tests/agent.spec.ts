@@ -82,6 +82,25 @@ describe('Chromium agent WebSocket', function () {
     await new Promise<void>((resolve) => denied.close(() => resolve()));
   });
 
+  it('advertises authenticated agent capabilities without launching a browser', async () => {
+    const initial = launches;
+    const url = `${endpoint.replace(/^ws:/, 'http:')}/capabilities`;
+    const denied = await fetch(url);
+    await denied.body?.cancel();
+    assert.equal(denied.status, 401);
+
+    const response = await fetch(`${url}?token=${token}`);
+    assert.equal(response.status, 200);
+    const manifest = await response.json();
+    assert.equal(manifest.version, 1);
+    assert.equal(manifest.route, '/chromium/agent');
+    for (const name of ['snapshot', 'tabs', 'uploads', 'downloads']) {
+      assert.equal(manifest.capabilities[name]?.available, true, name);
+    }
+    assert.notEqual(manifest.capabilities['secret-capture']?.available, true);
+    assert.equal(launches, initial);
+  });
+
   it('refuses missing and invalid tokens without launching a browser', async () => {
     const initial = launches;
     for (const query of ['', '?token=invalid']) {
