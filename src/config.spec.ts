@@ -8,6 +8,11 @@ describe('Config', () => {
       delete process.env.BROWSER_EGRESS_NAMESPACE;
       const config = new Config();
       expect(() => config.assertBrowserEgressIsolation()).not.to.throw();
+      process.env.BROWSER_EGRESS_NAMESPACE = 'relative/path';
+      expect(() => config.assertBrowserEgressIsolation()).to.throw(
+        /BROWSER_EGRESS_NAMESPACE/,
+      );
+      delete process.env.BROWSER_EGRESS_NAMESPACE;
       config.getBlockedNetworkRanges = () => ({
         ipv4Prefixes: ['127.'],
         ipv6Prefixes: ['::1'],

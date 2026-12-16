@@ -474,7 +474,7 @@ export class Config extends EventEmitter {
     // Opt-in: only operators who set BROWSER_EGRESS_NAMESPACE get the
     // fail-closed launch check. Without it, launches behave as before.
     const namespace = process.env.BROWSER_EGRESS_NAMESPACE;
-    if (!namespace || !this.getBlockedNetworkRanges()) return;
+    if (!namespace) return;
 
     if (process.platform !== 'linux' || !path.isAbsolute(namespace)) {
       throw new Error(

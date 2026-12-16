@@ -259,9 +259,9 @@ Deploy the open source image to your own server with a hosting provider template
 
 ### Protected browser egress (Linux)
 
-Protected egress applies when an SDK configuration overrides
-`Config.getBlockedNetworkRanges()` to return a range set. Stock Docker and SDK
-configurations leave it disabled and do not require network isolation.
+Protected egress is opt-in. With `BROWSER_EGRESS_NAMESPACE` unset, browser
+launches do not require network isolation, including for SDK configurations
+that already configure URL-level network ranges.
 
 1. Provision a dedicated Linux network namespace and apply your destination
    policy before starting Browserless. Enforce the configured IPv4 and IPv6
