@@ -1,7 +1,32 @@
-import { Browserless, Config } from '@browserless.io/browserless';
+import { Browserless, Config, Logger } from '@browserless.io/browserless';
 import { expect } from 'chai';
 import getPort from 'get-port';
 import { fileURLToPath } from 'node:url';
+import type { HTTPRequest } from 'puppeteer-core';
+import { createRequestHandler } from '../../../shared/request-interception.js';
+
+describe('Request interception rules', () => {
+  it('preserves an empty rejection pattern', async () => {
+    const actions: string[] = [];
+    const request = {
+      isInterceptResolutionHandled: () => false,
+      url: () => 'https://example.test/fixture',
+      method: () => 'GET',
+      resourceType: () => 'document',
+      abort: async () => {
+        actions.push('abort');
+      },
+      continue: async () => {
+        actions.push('continue');
+      },
+    } as HTTPRequest;
+    const handle = createRequestHandler(new Logger('test'), [''], [], []);
+
+    await handle!(request);
+
+    expect(actions).to.deep.equal(['abort']);
+  });
+});
 
 describe('REST request matching', () => {
   let browserless: Browserless;

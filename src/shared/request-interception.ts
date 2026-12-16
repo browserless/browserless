@@ -16,7 +16,7 @@ export function createRequestHandler(
   if (!rejectPatterns.length && !interceptors.length && !rejectTypes.length)
     return;
 
-  const rejected = rejectPatterns.filter(Boolean).map(compileRegex);
+  const rejected = rejectPatterns.map(compileRegex);
   const responses = interceptors.map(({ pattern, response }) => ({
     pattern: compileRegex(pattern),
     response,
