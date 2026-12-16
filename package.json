@@ -24,7 +24,7 @@
     "build:function": "node scripts/build-function.js",
     "build:schemas": "node scripts/build-schemas.js",
     "build:openapi": "node scripts/build-open-api.js",
-    "build:ts": "tsc && node scripts/build-bql.js",
+    "build:ts": "tsc && node scripts/build-assets.js",
     "build:tests": "npm run build:ts && npm run build:function && npm run install:debugger",
     "changelog:versions": "node scripts/changelog-browser-versions.js",
     "clean": "node scripts/clean.js",

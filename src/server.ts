@@ -4,6 +4,7 @@ import * as stream from 'stream';
 import {
   BadRequest,
   Logger as BlessLogger,
+  BrowserlessRoutes,
   Config,
   Forbidden,
   HTTPRoute,
@@ -265,6 +266,8 @@ export class HTTPServer extends EventEmitter {
 
   protected async handleRequestUnsafe(req: Request, res: http.ServerResponse) {
     const request = req as http.IncomingMessage;
+    // Keep the wire target for static validation before the token shim rewrites it.
+    const target = request.url ?? '';
     request.url = moveTokenToHeader(request, this.config.getTokenHeader());
     this.logger.trace(
       `Handling inbound HTTP request on "${request.method}: ${request.url || ''}"`,
@@ -327,6 +330,15 @@ export class HTTPServer extends EventEmitter {
         'Not Found: Please verify the endpoint URL, the HTTP method (e.g., POST, GET), and check that your Content-Type header is supported (e.g., application/json). See: https://docs.browserless.io/rest-apis/intro',
       );
       return Promise.resolve();
+    }
+
+    if (
+      route.name === BrowserlessRoutes.StaticGetRoute &&
+      (!/^(?:\/(?![/\\])|https?:\/\/[^/\\?#]+)/i.test(target) ||
+        !['http:', 'https:'].includes(req.parsed.protocol) ||
+        req.parsed.pathname.startsWith('//'))
+    ) {
+      throw new NotFound('Unsupported static request target');
     }
 
     this.logger.trace(`Found matching HTTP route handler "${route.path}"`);

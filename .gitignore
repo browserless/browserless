@@ -3,6 +3,7 @@ node_modules/
 build/
 metrics.json
 extensions/ublocklite
+static/assets/
 
 # npm pack
 browserless.io-browserless-*.tgz
