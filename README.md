@@ -257,6 +257,33 @@ Deploy the open source image to your own server with a hosting provider template
 >
 > Moving from our cloud to self-hosting? See [cloud to self-hosted](https://docs.browserless.io/enterprise/docker/cloud-to-self-hosted?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=deploy-options). Still running `browserless/chrome` (v1)? See the [v1 migration guide](https://docs.browserless.io/enterprise/migrate-from-v1?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=deploy-options).
 
+### Protected browser egress (Linux)
+
+Protected egress applies when an SDK configuration overrides
+`Config.getBlockedNetworkRanges()` to return a range set. Stock Docker and SDK
+configurations leave it disabled and do not require network isolation.
+
+1. Provision a dedicated Linux network namespace and apply your destination
+   policy before starting Browserless. Enforce the configured IPv4 and IPv6
+   ranges on outbound connections. Allow only the required local services,
+   including the Browserless self-origin on its configured port. If you allow
+   an upstream proxy, enforce the same policy at that proxy and disallow
+   traffic through untrusted forwarders.
+2. Start the Browserless service in that namespace as an unprivileged user.
+   Keep namespace handles and firewall management outside the control of
+   browser sessions. Set `BROWSER_EGRESS_NAMESPACE` to the absolute path of
+   the operator-pinned namespace handle as seen by the service (for example,
+   `/run/netns/browserless`). Do not use `/proc/self/ns/net` as the handle.
+3. In that namespace, review and test the policy, including allowed and denied
+   connections. Set `BROWSER_EGRESS_RULESET_SHA256` to the SHA-256 digest of
+   `/usr/sbin/nft --stateless list ruleset` output for that approved policy.
+   Grant the service user passwordless sudo for that exact read-only command
+   only, with no extra arguments. Do not grant firewall write access. At each
+   protected launch Browserless checks the namespace and compares the live
+   ruleset to the pinned digest. Update the pin only after reviewing and testing
+   a policy change. Browserless does not install rules or validate policy on
+   an external proxy.
+
 ## 💡 Why Browserless?
 
 **Running Chrome in the cloud or CI sucks.**

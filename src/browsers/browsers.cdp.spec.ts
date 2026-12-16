@@ -1384,6 +1384,9 @@ describe('ChromiumCDP blocked-URL guard', function () {
   // The default OSS Config returns null (guard off), so the ranges have to come
   // from a subclass for these to exercise anything.
   class GuardedConfig extends Config {
+    // These tests exercise the URL filter independently of Linux provisioning.
+    public assertBrowserEgressIsolation(): void {}
+
     public getBlockedNetworkRanges(): NetworkRangeSet {
       return {
         hostnames: ['localhost'],

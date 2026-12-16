@@ -2,6 +2,33 @@ import { expect } from 'chai';
 import { Config } from '@browserless.io/browserless';
 
 describe('Config', () => {
+  it('requires a provisioned network namespace only for protected browsers', () => {
+    const original = process.env.BROWSER_EGRESS_NAMESPACE;
+    try {
+      delete process.env.BROWSER_EGRESS_NAMESPACE;
+      const config = new Config();
+      expect(() => config.assertBrowserEgressIsolation()).not.to.throw();
+      config.getBlockedNetworkRanges = () => ({
+        ipv4Prefixes: ['127.'],
+        ipv6Prefixes: ['::1'],
+        hostnames: [],
+        protocols: [],
+      });
+      expect(() => config.assertBrowserEgressIsolation()).to.throw(
+        /BROWSER_EGRESS_NAMESPACE/,
+      );
+      for (const value of ['/dev/null', '/proc/self/ns/net']) {
+        process.env.BROWSER_EGRESS_NAMESPACE = value;
+        expect(() => config.assertBrowserEgressIsolation()).to.throw(
+          /BROWSER_EGRESS_NAMESPACE/,
+        );
+      }
+    } finally {
+      if (original === undefined) delete process.env.BROWSER_EGRESS_NAMESPACE;
+      else process.env.BROWSER_EGRESS_NAMESPACE = original;
+    }
+  });
+
   it('defaults Chrome sandboxing off and reads CHROME_SANDBOX', () => {
     const original = process.env.CHROME_SANDBOX;
     try {

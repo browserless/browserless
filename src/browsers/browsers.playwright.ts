@@ -221,6 +221,7 @@ class BasePlaywright extends EventEmitter {
   public async launch(
     launcherOpts: BrowserLauncherOptions,
   ): Promise<playwright.BrowserServer> {
+    this.config.assertBrowserEgressIsolation();
     const { options, pwVersion } = launcherOpts;
     this.logger.debug(`Launching ${this.constructor.name} Handler`);
 
