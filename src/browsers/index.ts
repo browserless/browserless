@@ -42,13 +42,13 @@ import {
   pwVersionRegex,
   sleep,
 } from '@browserless.io/browserless';
-import si, { Systeminformation } from 'systeminformation';
 import { Page } from 'puppeteer-core';
 import { cpus } from 'os';
 import { deleteAsync } from 'del';
 import micromatch from 'micromatch';
 import path from 'path';
 import { realpathSync } from 'fs';
+import si from 'systeminformation';
 
 // Synchronous (no await) so two concurrent launches naming the same path
 // can't interleave between resolving it and reserving it. Walks up to the
@@ -78,7 +78,7 @@ const REMOVE_RETRY_BACKOFF_MS = [200, 400, 800];
 // One `si.processes()` call shared across every session in a request,
 // not one expensive OS-wide enumeration per concurrent session.
 interface ProcessTree {
-  byPid: Map<number, Systeminformation.ProcessesProcessData>;
+  byPid: Map<number, Awaited<ReturnType<typeof si.processes>>['list'][number]>;
   childrenByParentPid: Map<number, number[]>;
   // Pids with no prior sample - systeminformation reports their lifetime
   // average CPU share (near 0 on a long-uptime host) rather than recent
