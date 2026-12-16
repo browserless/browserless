@@ -2,7 +2,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import * as vm from 'vm';
-import { mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'fs/promises';
 import {
   exists,
   Browserless,
@@ -215,6 +215,34 @@ describe('Management APIs', function () {
       expect(res.status).to.equal(200);
       expect(res.headers.get('content-type')).to.equal('image/png');
       await res.arrayBuffer();
+    });
+
+    it('serves bundled assets from the legacy sibling directory link', async () => {
+      const appDir = await mkdtemp(path.join(os.tmpdir(), 'browserless-app-'));
+      const staticDir = path.join(appDir, 'static');
+      const assetsDir = path.join(appDir, 'assets');
+      try {
+        await mkdir(staticDir);
+        await mkdir(assetsDir);
+        await writeFile(path.join(assetsDir, 'bundled.txt'), 'bundled asset');
+        await symlink(
+          process.platform === 'win32' ? assetsDir : '../assets',
+          path.join(staticDir, 'assets'),
+          process.platform === 'win32' ? 'junction' : 'dir',
+        );
+        const config = new (class extends Config {
+          getStatic() {
+            return staticDir;
+          }
+        })();
+        await start({ config });
+
+        const res = await fetch('http://localhost:3000/assets/bundled.txt');
+        expect(res.status).to.equal(200);
+        expect(await res.text()).to.equal('bundled asset');
+      } finally {
+        await rm(appDir, { recursive: true, force: true });
+      }
     });
 
     it('serves swagger.json', async () => {

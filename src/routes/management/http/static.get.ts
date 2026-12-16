@@ -26,17 +26,36 @@ const isWithin = (root: string, file: string): boolean => {
   );
 };
 
-const findFiles = async (root: string, pathname: string) => {
+const findFiles = async (
+  root: string,
+  pathname: string,
+  allowBundledAssets = false,
+) => {
   const realRoot = await fs.realpath(root).catch(() => undefined);
   if (!realRoot) return [];
 
   const prefix = realRoot.endsWith(path.sep) ? realRoot : realRoot + path.sep;
+  // Older distributions link static/assets to the bundled sibling directory.
+  // Only the built-in asset mount may resolve there, never other static paths.
+  const assetMount = path.join(root, 'assets');
+  const bundledAssets = path.join(realRoot, '..', 'assets');
+  const isBundledAssetMount =
+    allowBundledAssets &&
+    (pathname === '/assets' || pathname.startsWith('/assets/')) &&
+    (await fs.realpath(assetMount).catch(() => undefined)) === bundledAssets;
   const file = path.join(root, pathname);
   const matches = await Promise.all(
     [file, path.join(file, 'index.html')].map(async (candidate) => {
       if (!isWithin(root, candidate)) return;
       const resolved = await fs.realpath(candidate).catch(() => undefined);
-      if (resolved?.startsWith(prefix) && (await fileExists(resolved))) {
+      if (
+        resolved &&
+        (resolved.startsWith(prefix) ||
+          (isBundledAssetMount &&
+            isWithin(assetMount, candidate) &&
+            resolved.startsWith(bundledAssets + path.sep))) &&
+        (await fileExists(resolved))
+      ) {
         return { candidate, resolved };
       }
       return undefined;
@@ -157,12 +176,10 @@ export default class StaticGetRoute extends HTTPRoute {
       );
     }
 
-    const roots = [config.getStatic()];
+    const lookups = [findFiles(config.getStatic(), pathname, true)];
     const sdkDir = this.staticSDKDir();
-    if (sdkDir) roots.push(sdkDir);
-    const files = (
-      await Promise.all(roots.map((root) => findFiles(root, pathname)))
-    ).flat();
+    if (sdkDir) lookups.push(findFiles(sdkDir, pathname));
+    const files = (await Promise.all(lookups)).flat();
 
     if (!files.length) {
       throw new NotFound(
