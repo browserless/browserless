@@ -7,6 +7,8 @@ import { watch } from 'fs';
 import { cp } from 'node:fs/promises';
 import path from 'path';
 
+import { syncPublicAssets } from './build-assets.js';
+
 /**
  * Live-rebuild dev loop.
  *
@@ -175,6 +177,18 @@ const startWatchers = () => {
       }).catch((error) =>
         console.error('[watch] BQL schema copy failed:', error),
       );
+    }, 100);
+  });
+
+  // Serve edits and deletions from the generated public asset directory.
+  let assetTimer;
+  let assetSync = Promise.resolve();
+  watch(path.join(cwd, 'assets'), { recursive: true }, () => {
+    clearTimeout(assetTimer);
+    assetTimer = setTimeout(() => {
+      assetSync = assetSync.then(syncPublicAssets).catch((error) => {
+        console.error('[watch] public asset sync failed:', error);
+      });
     }, 100);
   });
 
