@@ -91,6 +91,21 @@ describe('REST request matching', () => {
     expect(response.status).to.equal(400);
   });
 
+  it('ignores malformed syntax after an empty rejection pattern', async () => {
+    const response = await post('content', {
+      url: 'http://render.test/fixture.html',
+      rejectRequestPattern: ['', '['],
+      requestInterceptors: [
+        {
+          pattern: 'fixture',
+          response: { body: '<p>local fixture</p>', contentType: 'text/html' },
+        },
+      ],
+    });
+    expect(response.status).to.equal(200);
+    expect(await response.text()).to.include('<p>local fixture</p>');
+  });
+
   it('serves the first matching response with a JavaScript lookaround', async () => {
     const response = await post('content', {
       url: 'http://render.test/fixture.html',

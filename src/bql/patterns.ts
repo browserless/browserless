@@ -157,13 +157,17 @@ export type NetworkRegex = {
   cachedTest?(value: string): boolean;
 };
 
+export function validateRegexInput(pattern: string): void {
+  if (typeof pattern !== 'string')
+    throw new BadRequest('Regex must be a string');
+  if (pattern.length > 200) throw new BadRequest('Regex is too long');
+}
+
 export function compileRegex(
   pattern: string,
   mode: 're2-first' | 'javascript' = 're2-first',
 ): NetworkRegex {
-  if (typeof pattern !== 'string')
-    throw new BadRequest('Regex must be a string');
-  if (pattern.length > 200) throw new BadRequest('Regex is too long');
+  validateRegexInput(pattern);
   // In JavaScript mode only unambiguous ASCII literals use the RE2 fast path.
   if (mode === 'javascript' && !/[^A-Za-z0-9_:/%=-]/.test(pattern))
     return RE2JS.compile(pattern);

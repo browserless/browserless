@@ -4,7 +4,11 @@ import {
   type rejectResourceTypes,
   type requestInterceptors,
 } from '@browserless.io/browserless';
-import { compileRegex, interceptionBudget } from '../bql/patterns.js';
+import {
+  compileRegex,
+  interceptionBudget,
+  validateRegexInput,
+} from '../bql/patterns.js';
 import type { HTTPRequest } from 'puppeteer-core';
 
 export function createRequestHandler(
@@ -16,11 +20,12 @@ export function createRequestHandler(
   if (!rejectPatterns.length && !interceptors.length && !rejectTypes.length)
     return;
 
-  // Validate the entire list even though an empty pattern ends matching.
+  // An empty pattern ends matching, but the input limit still applies after it.
   const empty = rejectPatterns.indexOf('');
+  if (empty !== -1) rejectPatterns.slice(empty + 1).forEach(validateRegexInput);
   const rejected = rejectPatterns
-    .map((pattern) => compileRegex(pattern, 'javascript'))
-    .slice(0, empty === -1 ? undefined : empty);
+    .slice(0, empty === -1 ? undefined : empty)
+    .map((pattern) => compileRegex(pattern, 'javascript'));
   const responses = interceptors.map(({ pattern, response }) => ({
     pattern: compileRegex(pattern, 'javascript'),
     response,
