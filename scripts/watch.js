@@ -183,14 +183,16 @@ const startWatchers = () => {
   // Serve edits and deletions from the generated public asset directory.
   let assetTimer;
   let assetSync = Promise.resolve();
+  const queueAssetSync = () => {
+    assetSync = assetSync.then(syncPublicAssets).catch((error) => {
+      console.error('[watch] public asset sync failed:', error);
+    });
+  };
   watch(path.join(cwd, 'assets'), { recursive: true }, () => {
     clearTimeout(assetTimer);
-    assetTimer = setTimeout(() => {
-      assetSync = assetSync.then(syncPublicAssets).catch((error) => {
-        console.error('[watch] public asset sync failed:', error);
-      });
-    }, 100);
+    assetTimer = setTimeout(queueAssetSync, 100);
   });
+  queueAssetSync();
 
   // 3. Regenerate per-route JSON schemas when route sources change. tsc needs a
   //    moment to emit the updated .d.ts files that build-schemas reads, so this
