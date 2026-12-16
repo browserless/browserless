@@ -25,13 +25,10 @@ describe('HostSource', () => {
   afterEach(() => Sinon.restore());
 
   it('returns CPU and memory fractions from systeminformation', async () => {
-    Sinon.stub(si, 'currentLoad').resolves({
+    Sinon.stub(si, 'cpuCurrentLoad').value(async () => ({
       currentLoadUser: 42,
-    } as unknown as si.Systeminformation.CurrentLoadData);
-    Sinon.stub(si, 'mem').resolves({
-      active: 256,
-      total: 1024,
-    } as unknown as si.Systeminformation.MemData);
+    }));
+    Sinon.stub(si, 'mem').value(async () => ({ active: 256, total: 1024 }));
 
     const source = new HostSource();
     const result = await source.read();
@@ -41,8 +38,9 @@ describe('HostSource', () => {
   });
 
   it('returns nulls when systeminformation throws', async () => {
-    Sinon.stub(si, 'currentLoad').rejects(new Error('boom'));
-    Sinon.stub(si, 'mem').rejects(new Error('boom'));
+    const fail = Sinon.stub().rejects(new Error('boom'));
+    Sinon.stub(si, 'cpuCurrentLoad').value(fail);
+    Sinon.stub(si, 'mem').value(fail);
 
     const source = new HostSource();
     const result = await source.read();

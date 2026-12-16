@@ -66,7 +66,7 @@ export class HostSource implements MachineStatsSource {
 
   public async read(): Promise<IResourceLoad> {
     const [cpuLoad, memLoad] = await Promise.all([
-      si.currentLoad(),
+      si.cpuCurrentLoad(),
       si.mem(),
     ]).catch((err) => {
       this.log.error(`Error checking machine stats`, err);
