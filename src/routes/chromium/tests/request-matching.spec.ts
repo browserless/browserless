@@ -2,7 +2,9 @@ import { Browserless, Config, Logger } from '@browserless.io/browserless';
 import { expect } from 'chai';
 import getPort from 'get-port';
 import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import type { HTTPRequest } from 'puppeteer-core';
+import Sinon from 'sinon';
 import { createRequestHandler } from '../../../shared/request-interception.js';
 
 describe('Request interception rules', () => {
@@ -31,6 +33,47 @@ describe('Request interception rules', () => {
 
     expect(actions).to.deep.equal(['continue']);
   });
+
+  for (const [started, expected] of [
+    [false, 'continue'],
+    [true, 'abort'],
+  ] as const) {
+    it(`chooses ${expected} when the matcher ${started ? 'starts but times out' : 'never starts'}`, async () => {
+      const worker = Sinon.stub(Worker.prototype, 'postMessage').callsFake(
+        function (this: Worker, { started: signal }) {
+          if (started) {
+            Atomics.store(signal, 0, 1);
+            this.emit('message', 'started');
+          }
+        },
+      );
+      try {
+        const actions: string[] = [];
+        const request = {
+          isInterceptResolutionHandled: () => false,
+          url: () => 'https://example.test/fixture',
+          method: () => 'GET',
+          resourceType: () => 'document',
+          abort: async () => {
+            actions.push('abort');
+          },
+          continue: async () => {
+            actions.push('continue');
+          },
+        } as HTTPRequest;
+        const handle = createRequestHandler(
+          new Logger('test'),
+          ['fixture(?=\\.html)'],
+          [],
+          [],
+        );
+        await handle!(request);
+        expect(actions).to.deep.equal([expected]);
+      } finally {
+        worker.restore();
+      }
+    });
+  }
 });
 
 describe('REST request matching', () => {
@@ -42,6 +85,7 @@ describe('REST request matching', () => {
     port = await getPort();
     const config = new Config();
     config.setPort(port);
+    config.setConcurrent(8);
     config.setRoutes(fileURLToPath(new URL('.', import.meta.url)));
     config.setToken('browserless');
     browserless = new Browserless({ config });
@@ -173,5 +217,38 @@ describe('REST request matching', () => {
     });
     expect(response.status).to.equal(200);
     expect(await response.text()).to.include('data-blocked="true"');
+  });
+
+  it('loads every image with ordinary rejection patterns across concurrent renders', async function () {
+    this.timeout(60_000);
+    const images = 300;
+    await Promise.all(
+      Array.from({ length: 8 }, async (_, render) => {
+        const html = Array.from(
+          { length: images },
+          (_, image) =>
+            `<img src="http://render.test/${render}/${image}.png" onload="this.dataset.loaded = 'yes'">`,
+        ).join('');
+        const response = await post('content', {
+          html,
+          gotoOptions: { waitUntil: 'load' },
+          rejectRequestPattern: ['\\.css$', 'ads?\\.'],
+          requestInterceptors: [
+            {
+              pattern: 'png',
+              response: {
+                body: 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+                contentType: 'image/gif',
+              },
+            },
+          ],
+        });
+        expect(response.status).to.equal(200);
+        const markup = await response.text();
+        expect(markup.match(/data-loaded="yes"/g)?.length ?? 0).to.equal(
+          images,
+        );
+      }),
+    );
   });
 });

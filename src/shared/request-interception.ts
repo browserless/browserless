@@ -35,7 +35,7 @@ export function createRequestHandler(
   return async (req: HTTPRequest): Promise<void> => {
     if (req.isInterceptResolutionHandled()) return;
     const url = req.url();
-    const budget = interceptionBudget(session);
+    const budget = interceptionBudget(session, true);
     const abort = () => {
       if (req.isInterceptResolutionHandled()) return;
       logger.debug(`Aborting request ${req.method()}: ${url}`);
@@ -44,12 +44,13 @@ export function createRequestHandler(
 
     if (rejectTypes.includes(req.resourceType())) return abort();
     for (const pattern of rejected) {
-      if ((await pattern.test(url, budget)) !== false) return abort();
+      const matched = await pattern.test(url, budget);
+      if (matched === true || matched === 'timed-out') return abort();
     }
     for (const { pattern, response } of responses) {
       const matched = await pattern.test(url, budget);
-      if (matched === undefined) return abort();
-      if (matched) {
+      if (matched === 'timed-out') return abort();
+      if (matched === true) {
         if (req.isInterceptResolutionHandled()) return;
         const body = response.body || undefined;
         return req.respond({
