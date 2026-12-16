@@ -1,15 +1,17 @@
 import { expect } from 'chai';
 import { Config } from '@browserless.io/browserless';
+import { rejects } from 'node:assert/strict';
 
 describe('Config', () => {
-  it('checks the network namespace only when the operator opts in', () => {
+  it('checks the network namespace only when the operator opts in', async () => {
     const original = process.env.BROWSER_EGRESS_NAMESPACE;
     try {
       delete process.env.BROWSER_EGRESS_NAMESPACE;
       const config = new Config();
-      expect(() => config.assertBrowserEgressIsolation()).not.to.throw();
+      await config.assertBrowserEgressIsolation();
       process.env.BROWSER_EGRESS_NAMESPACE = 'relative/path';
-      expect(() => config.assertBrowserEgressIsolation()).to.throw(
+      await rejects(
+        config.assertBrowserEgressIsolation(),
         /BROWSER_EGRESS_NAMESPACE/,
       );
       delete process.env.BROWSER_EGRESS_NAMESPACE;
@@ -20,10 +22,11 @@ describe('Config', () => {
         protocols: [],
       });
       // Blocked ranges alone keep today's behaviour: no namespace, no check.
-      expect(() => config.assertBrowserEgressIsolation()).not.to.throw();
+      await config.assertBrowserEgressIsolation();
       for (const value of ['relative/path', '/dev/null', '/proc/self/ns/net']) {
         process.env.BROWSER_EGRESS_NAMESPACE = value;
-        expect(() => config.assertBrowserEgressIsolation()).to.throw(
+        await rejects(
+          config.assertBrowserEgressIsolation(),
           /BROWSER_EGRESS_NAMESPACE/,
         );
       }

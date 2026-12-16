@@ -1385,7 +1385,7 @@ describe('ChromiumCDP blocked-URL guard', function () {
   // from a subclass for these to exercise anything.
   class GuardedConfig extends Config {
     // These tests exercise the URL filter independently of Linux provisioning.
-    public assertBrowserEgressIsolation(): void {}
+    public async assertBrowserEgressIsolation(): Promise<void> {}
 
     public getBlockedNetworkRanges(): NetworkRangeSet {
       return {

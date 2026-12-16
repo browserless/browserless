@@ -10,14 +10,16 @@ import { EventEmitter } from 'events';
 import type { NetworkRangeSet } from './network-security.js';
 import { createHash } from 'node:crypto';
 import debug from 'debug';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'url';
 import { mkdir } from 'fs/promises';
 import path from 'path';
 import playwright from 'playwright-core';
+import { promisify } from 'node:util';
 import { tmpdir } from 'os';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const execFileAsync = promisify(execFile);
 
 /**
  * configs to add:
@@ -470,7 +472,7 @@ export class Config extends EventEmitter {
   }
 
   /** Verify that protected browsers inherit the operator's network namespace. */
-  public assertBrowserEgressIsolation(): void {
+  public async assertBrowserEgressIsolation(): Promise<void> {
     // Opt-in: only operators who set BROWSER_EGRESS_NAMESPACE get the
     // fail-closed launch check. Without it, launches behave as before.
     const namespace = process.env.BROWSER_EGRESS_NAMESPACE;
@@ -510,10 +512,10 @@ export class Config extends EventEmitter {
     }
 
     try {
-      const rules = execFileSync(
+      const { stdout: rules } = await execFileAsync(
         '/usr/bin/sudo',
         ['-n', '/usr/sbin/nft', '--stateless', 'list', 'ruleset'],
-        { timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] },
+        { timeout: 2000, encoding: 'buffer' },
       );
       if (
         !rules.length ||
