@@ -15,9 +15,10 @@ export function compileRE2(pattern: string, flags = 0): RE2JS {
 // Fixed worker code; patterns and URLs are data, never interpolated as code.
 const workerSource = `
   const { parentPort } = require('node:worker_threads');
-  parentPort.on('message', ({pattern, value, started}) => {
+  parentPort.on('message', ({pattern, value, started, executionOnly}) => {
     const regex = new RegExp(pattern);
     Atomics.store(started, 0, 1);
+    if (executionOnly) parentPort.postMessage('started');
     parentPort.postMessage(regex.test(value));
   });
 `;
@@ -26,8 +27,9 @@ const regexSlots: Array<{ worker?: Worker; busy: boolean }> = [
   { busy: false },
 ];
 const regexDeadlineMs = 1000;
-export const interceptionBudget = (session: symbol) => ({
+export const interceptionBudget = (session: symbol, executionOnly = false) => ({
   session,
+  executionOnly,
   deadline: performance.now() + regexDeadlineMs,
 });
 type RegexBudget = ReturnType<typeof interceptionBudget>;
@@ -36,6 +38,7 @@ type RegexJob = {
   pattern: string;
   value: string;
   deadline: number;
+  executionOnly?: boolean;
   resolve: (result: WorkerResult) => void;
   timer: NodeJS.Timeout;
 };
@@ -86,18 +89,37 @@ async function runRegexJob(slot: (typeof regexSlots)[number], job: RegexJob) {
     }
     worker.ref();
     let stopped: () => void = () => {};
+    let onMessage: (message: boolean | 'started') => void = () => {};
     try {
       result = await new Promise<WorkerResult>((resolve) => {
         stopped = () => resolve(undefined);
-        worker.once('message', resolve);
+        onMessage = (message) => {
+          if (message !== 'started') return resolve(message);
+          clearTimeout(timer);
+          timer = setTimeout(() => resolve('timed-out'), regexDeadlineMs);
+        };
+        worker.on('message', onMessage);
         worker.once('exit', stopped);
         timer = setTimeout(
-          () => resolve(Atomics.load(started, 0) ? 'timed-out' : undefined),
-          Math.max(0, Math.ceil(job.deadline - performance.now())),
+          () =>
+            resolve(
+              !job.executionOnly && Atomics.load(started, 0)
+                ? 'timed-out'
+                : undefined,
+            ),
+          job.executionOnly
+            ? regexDeadlineMs
+            : Math.max(0, Math.ceil(job.deadline - performance.now())),
         );
-        worker.postMessage({ pattern: job.pattern, value: job.value, started });
+        worker.postMessage({
+          pattern: job.pattern,
+          value: job.value,
+          started,
+          executionOnly: job.executionOnly,
+        });
       });
     } finally {
+      worker.off('message', onMessage);
       worker.off('exit', stopped);
     }
   } catch {
@@ -132,6 +154,7 @@ function testInWorker(pattern: string, value: string, budget?: RegexBudget) {
       pattern,
       value,
       deadline,
+      executionOnly: budget?.executionOnly,
       resolve,
       timer: setTimeout(() => {
         const index = queue.indexOf(job);
@@ -153,22 +176,44 @@ export type NetworkRegex = {
   test(
     value: string,
     budget?: RegexBudget,
-  ): boolean | undefined | Promise<boolean | undefined>;
+  ): WorkerResult | Promise<WorkerResult>;
   cachedTest?(value: string): boolean;
 };
 
-export function compileRegex(pattern: string): NetworkRegex {
+export function validateRegexInput(pattern: string): void {
   if (typeof pattern !== 'string')
     throw new BadRequest('Regex must be a string');
   if (pattern.length > 200) throw new BadRequest('Regex is too long');
-  try {
-    return RE2JS.compile(pattern);
-  } catch {
-    // Syntax validation only. Never execute native regexes on the main thread.
+}
+
+export function compileRegex(
+  pattern: string,
+  mode: 're2-first' | 'javascript' = 're2-first',
+): NetworkRegex {
+  validateRegexInput(pattern);
+  if (mode === 're2-first') {
     try {
-      new RegExp(pattern);
+      return RE2JS.compile(pattern);
     } catch {
-      throw new BadRequest('Regex is invalid or unsupported');
+      // Fall back to the worker for valid JavaScript-only expressions.
+    }
+  }
+  try {
+    // Syntax validation only. Never execute native regexes on the main thread.
+    new RegExp(pattern);
+  } catch {
+    throw new BadRequest('Regex is invalid or unsupported');
+  }
+  // This subset has the same boolean matching semantics in both engines.
+  // Exclude identity escapes, character classes, groups, and unescaped dots.
+  if (
+    mode === 'javascript' &&
+    /^(?:[A-Za-z0-9_:/%=?*+^$|-]|\\[.$^?*+|\\])*$/u.test(pattern)
+  ) {
+    try {
+      return RE2JS.compile(pattern);
+    } catch {
+      // A valid JavaScript pattern may still exceed RE2's grammar limits.
     }
   }
   const results = new Map<string, boolean>();
@@ -182,8 +227,10 @@ export function compileRegex(pattern: string): NetworkRegex {
       if (cached !== undefined) return cached;
       if (performance.now() < retryAt) return unavailable;
       return testInWorker(pattern, value, budget).then((result) => {
-        if (result === 'timed-out')
+        if (result === 'timed-out') {
           retryAt = performance.now() + regexDeadlineMs;
+          if (budget?.executionOnly) return result;
+        }
         if (typeof result !== 'boolean') return unavailable;
         if (results.size >= 128) results.delete(results.keys().next().value!);
         results.set(value, result);

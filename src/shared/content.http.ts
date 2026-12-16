@@ -20,7 +20,6 @@ import {
   bestAttemptCatch,
   contentTypes,
   getPageContent,
-  isBase64Encoded,
   noop,
   redactSensitiveBodyFields,
   rejectRequestPattern,
@@ -35,6 +34,7 @@ import {
 } from '@browserless.io/browserless';
 import { Page } from 'puppeteer-core';
 import { ServerResponse } from 'http';
+import { createRequestHandler } from './request-interception.js';
 import { validateJavaScriptOptions } from './javascript-options.js';
 import { validateTagOptions } from './tag-options.js';
 
@@ -141,6 +141,12 @@ export default class ChromiumContentPostRoute extends BrowserHTTPRoute {
     );
     validateTagOptions({ addScriptTag, addStyleTag, html, url }, config);
 
+    const handleRequest = createRequestHandler(
+      logger,
+      rejectRequestPattern,
+      requestInterceptors,
+      rejectResourceTypes,
+    );
     const page = (await browser.newPage()) as UnwrapPromise<
       ReturnType<ChromiumCDP['newPage']>
     >;
@@ -177,38 +183,9 @@ export default class ChromiumContentPostRoute extends BrowserHTTPRoute {
         await page.setJavaScriptEnabled(setJavaScriptEnabled);
       }
 
-      if (
-        rejectRequestPattern.length ||
-        requestInterceptors.length ||
-        rejectResourceTypes.length
-      ) {
+      if (handleRequest) {
         await page.setRequestInterception(true);
-
-        page.on('request', (req) => {
-          if (
-            !!rejectRequestPattern.find((pattern) =>
-              req.url().match(pattern),
-            ) ||
-            rejectResourceTypes.includes(req.resourceType())
-          ) {
-            logger.debug(`Aborting request ${req.method()}: ${req.url()}`);
-            return req.abort();
-          }
-          const interceptor = requestInterceptors.find((r) =>
-            req.url().match(r.pattern),
-          );
-          if (interceptor) {
-            return req.respond({
-              ...interceptor.response,
-              body: interceptor.response.body
-                ? isBase64Encoded(interceptor.response.body as string)
-                  ? Buffer.from(interceptor.response.body, 'base64')
-                  : interceptor.response.body
-                : undefined,
-            });
-          }
-          return req.continue();
-        });
+        page.on('request', handleRequest);
       }
 
       const gotoResponse = url

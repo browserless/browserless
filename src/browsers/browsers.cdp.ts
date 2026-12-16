@@ -446,6 +446,7 @@ export class ChromiumCDP extends EventEmitter {
     options,
     stealth,
   }: BrowserLauncherOptions): Promise<Browser> {
+    await this.config.assertBrowserEgressIsolation();
     this.port = await getPort();
     this.logger.debug(`${this.constructor.name} got open port ${this.port}`);
 

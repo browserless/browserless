@@ -5,16 +5,21 @@ import {
   keyLength,
   untildify,
 } from '@browserless.io/browserless';
+import { lstatSync, statSync, statfsSync } from 'node:fs';
 import { EventEmitter } from 'events';
 import type { NetworkRangeSet } from './network-security.js';
+import { createHash } from 'node:crypto';
 import debug from 'debug';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'url';
 import { mkdir } from 'fs/promises';
 import path from 'path';
 import playwright from 'playwright-core';
+import { promisify } from 'node:util';
 import { tmpdir } from 'os';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const execFileAsync = promisify(execFile);
 
 /**
  * configs to add:
@@ -465,6 +470,65 @@ export class Config extends EventEmitter {
   public getBlockedNetworkRanges(): NetworkRangeSet | null {
     return null;
   }
+
+  /** Verify that protected browsers inherit the operator's network namespace. */
+  public async assertBrowserEgressIsolation(): Promise<void> {
+    // Opt-in: only operators who set BROWSER_EGRESS_NAMESPACE get the
+    // fail-closed launch check. Without it, launches behave as before.
+    const namespace = process.env.BROWSER_EGRESS_NAMESPACE;
+    if (!namespace) return;
+
+    if (process.platform !== 'linux' || !path.isAbsolute(namespace)) {
+      throw new Error(
+        'Protected browser launches require Linux and BROWSER_EGRESS_NAMESPACE set to the absolute path of the operator-provisioned network namespace handle.',
+      );
+    }
+
+    const currentPath = '/proc/self/ns/net';
+    try {
+      const current = statSync(currentPath, { bigint: true });
+      const expected = lstatSync(namespace, { bigint: true });
+      if (
+        // A pinned namespace is an nsfs mount, not a link to the caller's
+        // current namespace. Its inode identifies the namespace to inherit.
+        !expected.isFile() ||
+        statfsSync(namespace).type !== 0x6e736673 ||
+        current.dev !== expected.dev ||
+        current.ino !== expected.ino
+      ) {
+        throw new Error('Namespace mismatch');
+      }
+    } catch {
+      throw new Error(
+        'Protected browser launch refused: BROWSER_EGRESS_NAMESPACE must identify the provisioned Linux network namespace that Browserless is running in.',
+      );
+    }
+
+    const expected = process.env.BROWSER_EGRESS_RULESET_SHA256;
+    if (!expected || !/^[a-f0-9]{64}$/.test(expected)) {
+      throw new Error(
+        'Protected browser launch refused: set BROWSER_EGRESS_RULESET_SHA256 to the digest of the approved nftables ruleset.',
+      );
+    }
+
+    try {
+      const { stdout: rules } = await execFileAsync(
+        '/usr/bin/sudo',
+        ['-n', '/usr/sbin/nft', '--stateless', 'list', 'ruleset'],
+        { timeout: 2000, encoding: 'buffer' },
+      );
+      if (
+        !rules.length ||
+        createHash('sha256').update(rules).digest('hex') !== expected
+      ) {
+        throw new Error('Ruleset mismatch');
+      }
+    } catch {
+      throw new Error(
+        'Protected browser launch refused: the live nftables ruleset is unavailable or does not match BROWSER_EGRESS_RULESET_SHA256.',
+      );
+    }
+  }
   /**
    * Optional policy for native Playwright context creation. Subclasses may
    * normalize options in place or reject creation by throwing. The bridge
@@ -636,14 +700,24 @@ export class Config extends EventEmitter {
     return this.scratchDir;
   }
 
+  private static readonly fallbackAESSeed = 'browserless';
+
+  private static deriveAESKey(seed: string): Buffer {
+    return Buffer.from(seed.repeat(keyLength).substring(0, keyLength));
+  }
+
+  /** Identifies the legacy key, which is suitable only for reading old files. */
+  public static isFallbackAESKey(key: Buffer): boolean {
+    return key.equals(Config.deriveAESKey(Config.fallbackAESSeed));
+  }
+
   /**
    * Repeats the TOKEN parameter up to 24 characters so we can
    * do AES encoding for saving things to disk and generating
    * secure links.
    */
-  public getAESKey() {
-    const aesToken = this.token || 'browserless';
-    return Buffer.from(aesToken.repeat(keyLength).substring(0, keyLength));
+  public getAESKey(): Buffer {
+    return Config.deriveAESKey(this.token || Config.fallbackAESSeed);
   }
 
   public getMetricsJSONPath() {

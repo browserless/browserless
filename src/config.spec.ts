@@ -1,7 +1,41 @@
 import { expect } from 'chai';
 import { Config } from '@browserless.io/browserless';
+import { rejects } from 'node:assert/strict';
 
 describe('Config', () => {
+  it('checks the network namespace only when the operator opts in', async () => {
+    const original = process.env.BROWSER_EGRESS_NAMESPACE;
+    try {
+      delete process.env.BROWSER_EGRESS_NAMESPACE;
+      const config = new Config();
+      await config.assertBrowserEgressIsolation();
+      process.env.BROWSER_EGRESS_NAMESPACE = 'relative/path';
+      await rejects(
+        config.assertBrowserEgressIsolation(),
+        /BROWSER_EGRESS_NAMESPACE/,
+      );
+      delete process.env.BROWSER_EGRESS_NAMESPACE;
+      config.getBlockedNetworkRanges = () => ({
+        ipv4Prefixes: ['127.'],
+        ipv6Prefixes: ['::1'],
+        hostnames: [],
+        protocols: [],
+      });
+      // Blocked ranges alone keep today's behaviour: no namespace, no check.
+      await config.assertBrowserEgressIsolation();
+      for (const value of ['relative/path', '/dev/null', '/proc/self/ns/net']) {
+        process.env.BROWSER_EGRESS_NAMESPACE = value;
+        await rejects(
+          config.assertBrowserEgressIsolation(),
+          /BROWSER_EGRESS_NAMESPACE/,
+        );
+      }
+    } finally {
+      if (original === undefined) delete process.env.BROWSER_EGRESS_NAMESPACE;
+      else process.env.BROWSER_EGRESS_NAMESPACE = original;
+    }
+  });
+
   it('defaults Chrome sandboxing off and reads CHROME_SANDBOX', () => {
     const original = process.env.CHROME_SANDBOX;
     try {

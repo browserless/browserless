@@ -26,7 +26,6 @@ import {
   contentTypes,
   debugScreenshotOpts,
   dedent,
-  isBase64Encoded,
   jsonResponse,
   noop,
   redactSensitiveBodyFields,
@@ -40,6 +39,7 @@ import {
 } from '@browserless.io/browserless';
 import { Cookie, Page } from 'puppeteer-core';
 import { ServerResponse } from 'http';
+import { createRequestHandler } from './request-interception.js';
 import { validateJavaScriptOptions } from './javascript-options.js';
 import { validateTagOptions } from './tag-options.js';
 
@@ -262,6 +262,12 @@ export default class ChromiumScrapePostRoute extends BrowserHTTPRoute {
     );
     validateTagOptions({ addScriptTag, addStyleTag, html, url }, config);
 
+    const handleRequest = createRequestHandler(
+      logger,
+      rejectRequestPattern,
+      requestInterceptors,
+      rejectResourceTypes,
+    );
     const page = (await browser.newPage()) as UnwrapPromise<
       ReturnType<ChromiumCDP['newPage']>
     >;
@@ -285,11 +291,7 @@ export default class ChromiumScrapePostRoute extends BrowserHTTPRoute {
             method: req.method(),
             url: req.url(),
           });
-          if (!(
-            rejectRequestPattern.length ||
-            requestInterceptors.length ||
-            rejectResourceTypes.length
-          )) {
+          if (!handleRequest) {
             req.continue();
           }
         });
@@ -331,36 +333,9 @@ export default class ChromiumScrapePostRoute extends BrowserHTTPRoute {
         await page.setJavaScriptEnabled(setJavaScriptEnabled);
       }
 
-      if (
-        rejectRequestPattern.length ||
-        requestInterceptors.length ||
-        rejectResourceTypes.length
-      ) {
+      if (handleRequest) {
         await page.setRequestInterception(true);
-
-        page.on('request', (req) => {
-          if (
-            rejectResourceTypes.includes(req.resourceType()) ||
-            !!rejectRequestPattern.find((pattern) => req.url().match(pattern))
-          ) {
-            logger.debug(`Aborting request ${req.method()}: ${req.url()}`);
-            return req.abort();
-          }
-          const interceptor = requestInterceptors.find((r) =>
-            req.url().match(r.pattern),
-          );
-          if (interceptor) {
-            return req.respond({
-              ...interceptor.response,
-              body: interceptor.response.body
-                ? isBase64Encoded(interceptor.response.body as string)
-                  ? Buffer.from(interceptor.response.body, 'base64')
-                  : interceptor.response.body
-                : undefined,
-            });
-          }
-          return req.continue();
-        });
+        page.on('request', handleRequest);
       }
 
       const gotoResponse = url

@@ -636,20 +636,17 @@ export type bestAttempt = boolean;
 export type setJavaScriptEnabled = boolean;
 
 /**
- * A pattern to match requests with automatic rejections.
- * Internally we do this with the following: `req.url().match(pattern)`.
+ * A regex of up to 200 characters used to reject matching request URLs.
  */
 export type rejectRequestPattern = string;
 export type rejectResourceTypes = ReturnType<HTTPRequest['resourceType']>;
 
 /**
- * An array of patterns (using `req.url().match(r.pattern)` to match) and their
- * corresponding responses to use in order to fulfill those requests.
+ * A URL pattern and the response to use for matching requests.
  */
 export type requestInterceptors = {
   /**
-   * An array of patterns (using `req.url().match(r.pattern)` to match) and their
-   * corresponding responses to use in order to fulfill those requests.
+   * A regex of up to 200 characters matched against the request URL.
    */
   pattern: string;
   response: Partial<Omit<ResponseForRequest, 'body'>> & {

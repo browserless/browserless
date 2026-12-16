@@ -219,6 +219,15 @@ describe('BrowserQL safe patterns', () => {
     assert.equal(await matcher.test(`${prefix}xads`), false);
   });
 
+  it('matches ordinary REST patterns synchronously with JavaScript semantics', () => {
+    const css = compileRegex('\\.css$', 'javascript');
+    const ads = compileRegex('ads?\\.', 'javascript');
+    assert.equal(css.test('https://example.test/main.css'), true);
+    assert.equal(css.test('https://example.test/main.css.png'), false);
+    assert.equal(ads.test('https://example.test/ad.png'), true);
+    assert.equal(ads.test('https://example.test/add.png'), false);
+  });
+
   it('times out a slow JS-only match without blocking unrelated matches', async function () {
     this.timeout(5000);
     const pattern = '(?=a)a+$';
