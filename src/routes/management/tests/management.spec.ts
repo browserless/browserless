@@ -208,6 +208,15 @@ describe('Management APIs', function () {
       });
     });
 
+    it('serves bundled public assets', async () => {
+      await start();
+
+      const res = await fetch('http://localhost:3000/assets/debugger.png');
+      expect(res.status).to.equal(200);
+      expect(res.headers.get('content-type')).to.equal('image/png');
+      await res.arrayBuffer();
+    });
+
     it('serves swagger.json', async () => {
       await start();
 

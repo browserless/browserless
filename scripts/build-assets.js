@@ -8,3 +8,10 @@ await cp(
   new URL('../build/bql/schema/base/', import.meta.url),
   { recursive: true },
 );
+
+// Keep bundled public assets inside the static root in every distribution.
+await cp(
+  new URL('../assets/', import.meta.url),
+  new URL('../static/assets/', import.meta.url),
+  { recursive: true },
+);
