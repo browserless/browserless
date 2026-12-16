@@ -64,6 +64,8 @@ jobs:
               `${update['package-ecosystem']} requires a cooldown of at least three days`);
           }
           NODE
+      - name: Test debugger installer
+        run: node --test scripts/install-debugger.test.js
       - name: Test FFmpeg installer
         run: node --test scripts/install-playwright-ffmpeg.test.js
       - name: Test nvm installer integrity
