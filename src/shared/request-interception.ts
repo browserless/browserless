@@ -16,11 +16,11 @@ export function createRequestHandler(
   if (!rejectPatterns.length && !interceptors.length && !rejectTypes.length)
     return;
 
-  // An empty pattern was a falsy first match in the original rejection list.
+  // Validate the entire list even though an empty pattern ends matching.
   const empty = rejectPatterns.indexOf('');
   const rejected = rejectPatterns
-    .slice(0, empty === -1 ? undefined : empty)
-    .map((pattern) => compileRegex(pattern, 'javascript'));
+    .map((pattern) => compileRegex(pattern, 'javascript'))
+    .slice(0, empty === -1 ? undefined : empty);
   const responses = interceptors.map(({ pattern, response }) => ({
     pattern: compileRegex(pattern, 'javascript'),
     response,

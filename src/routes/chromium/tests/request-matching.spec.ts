@@ -83,6 +83,14 @@ describe('REST request matching', () => {
     });
   }
 
+  it('rejects an overlong rejection pattern after an empty pattern', async () => {
+    const response = await post('content', {
+      html: '<p>local fixture</p>',
+      rejectRequestPattern: ['', 'x'.repeat(201)],
+    });
+    expect(response.status).to.equal(400);
+  });
+
   it('serves the first matching response with a JavaScript lookaround', async () => {
     const response = await post('content', {
       url: 'http://render.test/fixture.html',
