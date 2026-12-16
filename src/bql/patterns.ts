@@ -157,19 +157,28 @@ export type NetworkRegex = {
   cachedTest?(value: string): boolean;
 };
 
-export function compileRegex(pattern: string): NetworkRegex {
+export function compileRegex(
+  pattern: string,
+  mode: 're2-first' | 'javascript' = 're2-first',
+): NetworkRegex {
   if (typeof pattern !== 'string')
     throw new BadRequest('Regex must be a string');
   if (pattern.length > 200) throw new BadRequest('Regex is too long');
-  try {
+  // In JavaScript mode only unambiguous ASCII literals use the RE2 fast path.
+  if (mode === 'javascript' && !/[^A-Za-z0-9_:/%=-]/.test(pattern))
     return RE2JS.compile(pattern);
-  } catch {
-    // Syntax validation only. Never execute native regexes on the main thread.
+  if (mode === 're2-first') {
     try {
-      new RegExp(pattern);
+      return RE2JS.compile(pattern);
     } catch {
-      throw new BadRequest('Regex is invalid or unsupported');
+      // Fall back to the worker for valid JavaScript-only expressions.
     }
+  }
+  try {
+    // Syntax validation only. Never execute native regexes on the main thread.
+    new RegExp(pattern);
+  } catch {
+    throw new BadRequest('Regex is invalid or unsupported');
   }
   const results = new Map<string, boolean>();
   let retryAt = 0;

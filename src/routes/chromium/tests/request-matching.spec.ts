@@ -6,7 +6,7 @@ import type { HTTPRequest } from 'puppeteer-core';
 import { createRequestHandler } from '../../../shared/request-interception.js';
 
 describe('Request interception rules', () => {
-  it('preserves an empty rejection pattern', async () => {
+  it('continues when the first matching rejection pattern is empty', async () => {
     const actions: string[] = [];
     const request = {
       isInterceptResolutionHandled: () => false,
@@ -20,11 +20,16 @@ describe('Request interception rules', () => {
         actions.push('continue');
       },
     } as HTTPRequest;
-    const handle = createRequestHandler(new Logger('test'), [''], [], []);
+    const handle = createRequestHandler(
+      new Logger('test'),
+      ['', 'fixture'],
+      [],
+      [],
+    );
 
     await handle!(request);
 
-    expect(actions).to.deep.equal(['abort']);
+    expect(actions).to.deep.equal(['continue']);
   });
 });
 
@@ -97,6 +102,35 @@ describe('REST request matching', () => {
     });
     expect(response.status).to.equal(200);
     expect(await response.text()).to.include('<p>first override</p>');
+  });
+
+  it('matches a JavaScript identity escape as a literal', async () => {
+    for (const [path, expected] of [
+      ['public', 'ordinary override'],
+      ['About', 'literal override'],
+    ]) {
+      const response = await post('content', {
+        url: `http://render.test/${path}`,
+        requestInterceptors: [
+          {
+            pattern: '\\A',
+            response: {
+              body: '<p>literal override</p>',
+              contentType: 'text/html',
+            },
+          },
+          {
+            pattern: 'render.test',
+            response: {
+              body: '<p>ordinary override</p>',
+              contentType: 'text/html',
+            },
+          },
+        ],
+      });
+      expect(response.status).to.equal(200);
+      expect(await response.text()).to.include(`<p>${expected}</p>`);
+    }
   });
 
   it('rejects a request before considering response overrides', async () => {
