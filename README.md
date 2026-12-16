@@ -271,7 +271,8 @@ configurations leave it disabled and do not require network isolation.
    traffic through untrusted forwarders.
 2. Start the Browserless service in that namespace as an unprivileged user.
    Keep namespace handles and firewall management outside the control of
-   browser sessions. Set `BROWSER_EGRESS_NAMESPACE` to the absolute path of
+   browser sessions. The launch check is opt-in: it only runs when
+   `BROWSER_EGRESS_NAMESPACE` is set. Set `BROWSER_EGRESS_NAMESPACE` to the absolute path of
    the operator-pinned namespace handle as seen by the service (for example,
    `/run/netns/browserless`). Do not use `/proc/self/ns/net` as the handle.
 3. In that namespace, review and test the policy, including allowed and denied

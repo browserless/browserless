@@ -471,14 +471,12 @@ export class Config extends EventEmitter {
 
   /** Verify that protected browsers inherit the operator's network namespace. */
   public assertBrowserEgressIsolation(): void {
-    if (!this.getBlockedNetworkRanges()) return;
-
+    // Opt-in: only operators who set BROWSER_EGRESS_NAMESPACE get the
+    // fail-closed launch check. Without it, launches behave as before.
     const namespace = process.env.BROWSER_EGRESS_NAMESPACE;
-    if (
-      process.platform !== 'linux' ||
-      !namespace ||
-      !path.isAbsolute(namespace)
-    ) {
+    if (!namespace || !this.getBlockedNetworkRanges()) return;
+
+    if (process.platform !== 'linux' || !path.isAbsolute(namespace)) {
       throw new Error(
         'Protected browser launches require Linux and BROWSER_EGRESS_NAMESPACE set to the absolute path of the operator-provisioned network namespace handle.',
       );

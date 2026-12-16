@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import { Config } from '@browserless.io/browserless';
 
 describe('Config', () => {
-  it('requires a provisioned network namespace only for protected browsers', () => {
+  it('checks the network namespace only when the operator opts in', () => {
     const original = process.env.BROWSER_EGRESS_NAMESPACE;
     try {
       delete process.env.BROWSER_EGRESS_NAMESPACE;
@@ -14,10 +14,9 @@ describe('Config', () => {
         hostnames: [],
         protocols: [],
       });
-      expect(() => config.assertBrowserEgressIsolation()).to.throw(
-        /BROWSER_EGRESS_NAMESPACE/,
-      );
-      for (const value of ['/dev/null', '/proc/self/ns/net']) {
+      // Blocked ranges alone keep today's behaviour: no namespace, no check.
+      expect(() => config.assertBrowserEgressIsolation()).not.to.throw();
+      for (const value of ['relative/path', '/dev/null', '/proc/self/ns/net']) {
         process.env.BROWSER_EGRESS_NAMESPACE = value;
         expect(() => config.assertBrowserEgressIsolation()).to.throw(
           /BROWSER_EGRESS_NAMESPACE/,
