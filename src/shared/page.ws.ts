@@ -30,10 +30,10 @@ export const pageCreationAuthPolicy = async (
   config: Config,
   req: Request,
 ): Promise<boolean> => {
-  const id = getFinalPathSegment(req.parsed.pathname) ?? '';
-  if (!id.includes(BLESS_PAGE_IDENTIFIER)) {
+  if (!req.parsed.pathname.includes(BLESS_PAGE_IDENTIFIER)) {
     return false;
   }
+  const id = getFinalPathSegment(req.parsed.pathname) ?? '';
   return !isValidPageCapabilityID(config, id);
 };
 
