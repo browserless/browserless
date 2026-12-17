@@ -108,6 +108,31 @@ describe('Page creation capabilities', () => {
       isValidPageCapabilityID(verifier, createPageCapabilityID(issuer)),
     ).to.equal(true);
   });
+
+  it('keeps plain page IDs without a token even when a signing key is set', () => {
+    const config = withSigningKey(new Config(), 'explicit-signing-key');
+    config.setToken(null);
+
+    const id = createPageCapabilityID(config);
+
+    expect(id).to.have.length(32);
+    expect(isValidPageCapabilityID(config, id)).to.equal(false);
+  });
+
+  it('rejects IDs at their exact expiry second', () => {
+    const config = withSigningKey(new Config(), null);
+    config.setToken('boundary-token');
+    const issuedAt = Math.floor(Date.now() / 1000) * 1000;
+    const id = createPageCapabilityID(config, issuedAt);
+
+    expect(
+      isValidPageCapabilityID(
+        config,
+        id,
+        issuedAt + PAGE_CAPABILITY_TTL_SECONDS * 1000,
+      ),
+    ).to.equal(false);
+  });
 });
 
 describe('Page creation auth policy', () => {

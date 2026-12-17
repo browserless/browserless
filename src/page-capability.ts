@@ -30,7 +30,9 @@ export const getPageSigningKey = (config: Config): Buffer | null => {
   const token = Array.isArray(configured) ? configured[0] : configured;
   const secret = explicit ?? token;
 
-  if (!secret) {
+  // Without a token page creation is open, so keep the plain page IDs even
+  // when a signing key happens to be set.
+  if (!token || !secret) {
     return null;
   }
 
@@ -98,7 +100,7 @@ export const isValidPageCapabilityID = (
   }
 
   const [, nonce, expiry, mac] = match;
-  if (parseInt(expiry, 16) < Math.floor(now / 1000)) {
+  if (parseInt(expiry, 16) <= Math.floor(now / 1000)) {
     return false;
   }
 
