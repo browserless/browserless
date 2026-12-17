@@ -51,7 +51,7 @@ import {
 } from './utils.js';
 import { AgentErrorCode } from './types.js';
 
-interface DownloadState {
+export interface DownloadState {
   guid: string;
   filename: string;
   filePath: string | null;
@@ -95,7 +95,7 @@ export class AgentAPI<C extends Context = Context> {
   private readonly progress$ = new Subject<DownloadState>();
   private downloadCapturePromise?: Promise<void>;
   private downloadDir?: string;
-  private downloadsDisposed = false;
+  protected downloadsDisposed = false;
   private readonly downloadContexts = new Set<string | undefined>();
   private downloadCDP?: BQLBrowserAPI['browserCDP'];
   private readonly transferLimit: number;
@@ -260,6 +260,35 @@ export class AgentAPI<C extends Context = Context> {
       .then(() => this.setupDownloadCapture(targetId)));
   }
 
+  protected async prepareDownloadCapture(
+    _browser: BQLBrowserAPI,
+  ): Promise<void> {
+    void _browser;
+  }
+
+  protected get trackedDownloads(): Iterable<Readonly<DownloadState>> {
+    return this.downloads.values();
+  }
+
+  protected onDownloadTracked(_download: Readonly<DownloadState>): void {
+    void _download;
+  }
+
+  protected downloadMetadata(
+    _download: Readonly<DownloadState>,
+    _bytes: Buffer,
+  ): Record<string, unknown> {
+    void _download;
+    void _bytes;
+    return {};
+  }
+
+  protected onDownloadsPrepared(_downloads: Record<string, unknown>[]): void {
+    void _downloads;
+  }
+
+  protected onDownloadsDisposed(): void {}
+
   private async setupDownloadCapture(targetId?: string | null): Promise<void> {
     const browserAPI = await this.browser();
     if (this.downloadsDisposed) return;
@@ -287,6 +316,7 @@ export class AgentAPI<C extends Context = Context> {
       }
     }
     if (this.downloadContexts.has(browserContextId)) return;
+    await this.prepareDownloadCapture(browserAPI);
     const downloadRoot = await this.context.getConfig().getDownloadsDir();
     const downloadDir = (this.downloadDir ??= await mkdtemp(
       join(downloadRoot, 'agent-'),
@@ -362,6 +392,7 @@ export class AgentAPI<C extends Context = Context> {
       state: 'inProgress',
     };
     this.downloads.set(guid, entry);
+    this.onDownloadTracked(entry);
     return entry;
   }
 
@@ -410,8 +441,9 @@ export class AgentAPI<C extends Context = Context> {
   }
 
   // Best-effort cancel of tracked downloads, then remove only our directory.
-  private async cleanupDownloads(): Promise<void> {
+  protected async cleanupDownloads(): Promise<void> {
     this.downloadsDisposed = true;
+    this.onDownloadsDisposed();
     await this.downloadCapturePromise?.catch(() => {});
     await Promise.all(
       [...this.downloads.keys()].map((guid) => this.cancelDownload(guid)),
@@ -590,19 +622,21 @@ export class AgentAPI<C extends Context = Context> {
               mimeType: inferMimeType(d.filename),
               size,
             };
-            downloads.push(
-              size > maxBytes
-                ? {
-                    ...base,
-                    error: 'FileTooLarge',
-                    maxBytes,
-                    sourceUrl: d.url,
-                  }
-                : {
-                    ...base,
-                    data: (await readFile(filePath)).toString('base64'),
-                  },
-            );
+            if (size > maxBytes) {
+              downloads.push({
+                ...base,
+                error: 'FileTooLarge',
+                maxBytes,
+                sourceUrl: d.url,
+              });
+            } else {
+              const bytes = await readFile(filePath);
+              downloads.push({
+                ...this.downloadMetadata(d, bytes),
+                ...base,
+                data: bytes.toString('base64'),
+              });
+            }
           } catch (e) {
             downloads.push({
               filename: d.filename,
@@ -616,6 +650,7 @@ export class AgentAPI<C extends Context = Context> {
           });
         }
 
+        this.onDownloadsPrepared(downloads);
         this.assertCapture();
         const result = { downloads };
         const properties = {
@@ -936,13 +971,7 @@ export class AgentAPI<C extends Context = Context> {
       this.onCommandStart(record);
       commandStarted = true;
       const resolvedParams = this.commandDefaults(method, params);
-      if (
-        !agentResolver &&
-        method === 'switchToWindow' &&
-        typeof resolvedParams.targetId === 'string'
-      ) {
-        await this.ensureDownloadCapture(resolvedParams.targetId);
-      }
+      if (!agentResolver) await this.beforeBqlCommand(method, resolvedParams);
       const guard = method === 'snapshot' ? this.captureGuard() : null;
       const result = agentResolver
         ? await agentResolver(resolvedParams)
@@ -979,8 +1008,21 @@ export class AgentAPI<C extends Context = Context> {
     } finally {
       if (commandStarted) {
         record.settledAt = Date.now();
-        await this.onCommandSettled(record);
+        try {
+          await this.onCommandSettled(record);
+        } catch (error) {
+          this.logger.error('Agent command settlement hook failed:', error);
+        }
       }
+    }
+  }
+
+  protected async beforeBqlCommand(
+    method: string,
+    params: Record<string, unknown>,
+  ): Promise<void> {
+    if (method === 'switchToWindow' && typeof params.targetId === 'string') {
+      await this.ensureDownloadCapture(params.targetId);
     }
   }
 

@@ -43,6 +43,7 @@ describe('AgentAPI extension hooks', () => {
       }
       protected override async onCommandSettled(record: CommandRecord) {
         settled.push(record.seq);
+        if (record.seq === 1) throw new Error('settlement hook failed');
       }
     }
     const context = {
