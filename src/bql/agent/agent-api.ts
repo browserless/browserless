@@ -443,14 +443,17 @@ export class AgentAPI<C extends Context = Context> {
   // Best-effort cancel of tracked downloads, then remove only our directory.
   protected async cleanupDownloads(): Promise<void> {
     this.downloadsDisposed = true;
-    this.onDownloadsDisposed();
-    await this.downloadCapturePromise?.catch(() => {});
-    await Promise.all(
-      [...this.downloads.keys()].map((guid) => this.cancelDownload(guid)),
-    );
-    this.downloads.clear();
-    if (this.downloadDir) {
-      await rm(this.downloadDir, { recursive: true, force: true });
+    try {
+      this.onDownloadsDisposed();
+    } finally {
+      await this.downloadCapturePromise?.catch(() => {});
+      await Promise.all(
+        [...this.downloads.keys()].map((guid) => this.cancelDownload(guid)),
+      );
+      this.downloads.clear();
+      if (this.downloadDir) {
+        await rm(this.downloadDir, { recursive: true, force: true });
+      }
     }
   }
 
@@ -1021,9 +1024,13 @@ export class AgentAPI<C extends Context = Context> {
     method: string,
     params: Record<string, unknown>,
   ): Promise<void> {
-    if (method === 'switchToWindow' && typeof params.targetId === 'string') {
-      await this.ensureDownloadCapture(params.targetId);
-    }
+    // Any browser action may trigger a download. Set up the selected context
+    // first; a later command can retry if this attempt fails.
+    await this.ensureDownloadCapture(
+      method === 'switchToWindow' && typeof params.targetId === 'string'
+        ? params.targetId
+        : undefined,
+    );
   }
 
   protected commandDefaults(

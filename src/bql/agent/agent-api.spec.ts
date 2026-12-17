@@ -1,10 +1,79 @@
 import { strict as assert } from 'node:assert';
 import { once, EventEmitter } from 'node:events';
+import { readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import type { Context } from '../context.js';
 import { AgentAPI } from './agent-api.js';
 import type { CommandRecord } from './types.js';
 
 describe('AgentAPI extension hooks', () => {
+  it('waits for capture before browser commands and cleans up despite a throwing hook', async () => {
+    const events = new EventEmitter();
+    let markReady!: () => void;
+    let markConfiguring!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      markReady = resolve;
+    });
+    const configuring = new Promise<void>((resolve) => {
+      markConfiguring = resolve;
+    });
+    let directory = '';
+    let captureReady = false;
+    class AgentWithFailingHook extends AgentAPI {
+      protected override onDownloadsDisposed() {
+        throw new Error('disposal hook failed');
+      }
+    }
+    const api = new AgentWithFailingHook(
+      {
+        getRequest: () => ({ headers: {} }),
+        getConfig: () => ({ getDownloadsDir: async () => tmpdir() }),
+        getBrowser: async () => ({
+          getCurrentTargetId: () => 'target',
+          browserCDP: {
+            send: async (method: string, params: { downloadPath: string }) => {
+              if (method === 'Target.getTargetInfo') return { targetInfo: {} };
+              directory = params.downloadPath;
+              markConfiguring();
+              return ready;
+            },
+          },
+        }),
+        close: async () => {},
+      } as unknown as Context,
+      {
+        readyState: 1,
+        send: (frame: string) => events.emit('reply', JSON.parse(frame)),
+      } as never,
+      { error() {} } as never,
+      { click: async () => ({ captureReady }) },
+      'target',
+      0,
+    );
+    try {
+      const reply = once(events, 'reply');
+      api.enqueue({ id: 1, method: 'click', params: { selector: 'a' } });
+      await configuring;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      captureReady = true;
+      markReady();
+      assert.deepEqual((await reply)[0], {
+        id: 1,
+        result: { captureReady: true },
+      });
+    } finally {
+      markReady();
+      await api.dispose();
+      if (directory) {
+        try {
+          await assert.rejects(readdir(directory), { code: 'ENOENT' });
+        } finally {
+          await rm(directory, { recursive: true, force: true });
+        }
+      }
+    }
+  });
+
   it('runs overrides serially, separates the prompt and checks capture before writing', async () => {
     const events = new EventEmitter();
     const started: CommandRecord[] = [];
