@@ -1,14 +1,18 @@
 import {
   APITags,
+  BLESS_PAGE_IDENTIFIER,
   BrowserWebsocketRoute,
   BrowserlessRoutes,
   CDPLaunchOptions,
   ChromiumCDP,
+  Config,
   Logger,
   Request,
   SystemQueryParameters,
   WebsocketRoutes,
   dedent,
+  getFinalPathSegment,
+  isValidPageCapabilityID,
 } from '@browserless.io/browserless';
 import { Duplex } from 'stream';
 
@@ -16,9 +20,26 @@ export interface QuerySchema extends SystemQueryParameters {
   launch?: CDPLaunchOptions | string;
 }
 
+/**
+ * Auth policy for page routes that allow connections without a token. Joining
+ * an existing page stays public. Creating a new page (a Browserless page ID)
+ * needs the token or a valid, unexpired page URL issued by `/json/new`.
+ * Returns false when the request may proceed without credentials.
+ */
+export const pageCreationAuthPolicy = async (
+  config: Config,
+  req: Request,
+): Promise<boolean> => {
+  const id = getFinalPathSegment(req.parsed.pathname) ?? '';
+  if (!id.includes(BLESS_PAGE_IDENTIFIER)) {
+    return false;
+  }
+  return !isValidPageCapabilityID(config, id);
+};
+
 export default class ChromiumPageWebSocketRoute extends BrowserWebsocketRoute {
   name = BrowserlessRoutes.ChromiumPageWebSocketRoute;
-  auth = true;
+  auth: BrowserWebsocketRoute['auth'] = true;
   browser = ChromiumCDP;
   concurrency = false;
   description = dedent(

@@ -8,9 +8,9 @@ import {
   Request,
   Response,
   contentTypes,
+  createPageCapabilityID,
   dedent,
   jsonResponse,
-  pageID,
 } from '@browserless.io/browserless';
 import path from 'path';
 
@@ -47,7 +47,7 @@ export default class ChromiumJSONNewPutRoute extends HTTPRoute {
   async handler(_req: Request, res: Response): Promise<void> {
     const config = this.config();
     const externalAddress = config.getExternalWebSocketAddress();
-    const id = pageID();
+    const id = createPageCapabilityID(config);
     const { protocol, host, pathname, href } = new URL(
       `/devtools/page/${id}`,
       externalAddress,

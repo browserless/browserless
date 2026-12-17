@@ -12,6 +12,7 @@ export * from './metrics.js';
 export * from './mime-types.js';
 export * from './monitoring.js';
 export * from './network-security.js';
+export * from './page-capability.js';
 export * from './router.js';
 export * from './sdk-utils.js';
 export * from './server.js';
