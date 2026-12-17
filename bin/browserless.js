@@ -36,8 +36,12 @@ const shutdown = (code) => {
   if (code) process.exitCode = code;
   return (stopping ??= (async () => {
     try {
-      await telemetry?.stop();
-      await browserless?.stop();
+      const reporting = telemetry?.stop();
+      try {
+        await browserless?.stop();
+      } finally {
+        await reporting;
+      }
     } catch (error) {
       console.error('Failed to stop:', error);
       process.exitCode = 1;
