@@ -285,6 +285,20 @@ that already configure URL-level network ranges.
    a policy change. Browserless does not install rules or validate policy on
    an external proxy.
 
+### Page creation with `/json/new`
+
+With `TOKEN` set, opening a new page through the Chrome or Edge page
+WebSocket requires either the token or the `webSocketDebuggerUrl` returned by
+`PUT /json/new`. That URL is signed and works for one minute, so clients that
+call `/json/new` with the token and then connect to the returned URL keep
+working unchanged. Connecting to an existing page, installs without `TOKEN`,
+and `STRICT_TOKEN_USE` behave as before.
+
+The signing key is derived from `TOKEN`, so every worker that shares the token
+accepts URLs issued by any of them. For a key that does not depend on the
+token's strength, set the optional `BROWSER_PAGE_SIGNING_KEY` to the same
+random value on every worker. Nothing needs to be set to upgrade.
+
 ## 💡 Why Browserless?
 
 **Running Chrome in the cloud or CI sucks.**

@@ -111,6 +111,22 @@ describe('WebSocket Page API', function () {
     );
   });
 
+  it('requires the token when a live page ID is suffixed to create a page', async () => {
+    const config = new Config();
+    config.setToken('browserless');
+    await start({ config });
+
+    const { browser, pageId } = await openPage('browserless');
+    try {
+      const connectError = await cdpError(
+        `ws://localhost:${port}/devtools/page/${pageId}&BLESS`,
+      );
+      expect(connectError?.message, 'expected a 401').to.include('401');
+    } finally {
+      await browser.close();
+    }
+  });
+
   it('404s pages not found', async () => {
     await start();
 

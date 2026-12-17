@@ -248,6 +248,7 @@ export class Config extends EventEmitter {
 
   protected token = process.env.TOKEN || null;
   protected strictTokenUse = !!parseEnvVars(false, 'STRICT_TOKEN_USE');
+  protected pageSigningKey = process.env.BROWSER_PAGE_SIGNING_KEY || null;
   protected tokenHeader = Config.validateTokenHeader(
     process.env.TOKEN_HEADER ?? '',
   );
@@ -347,6 +348,15 @@ export class Config extends EventEmitter {
    */
   public getStrictTokenUse(): boolean {
     return this.strictTokenUse;
+  }
+
+  /**
+   * Optional secret for signing the page URLs returned by `/json/new`. When
+   * unset, the signing key is derived from TOKEN. Set the same random value on
+   * every worker to keep signing independent of the token's strength.
+   */
+  public getPageSigningKey(): string | null {
+    return this.pageSigningKey;
   }
 
   /**
