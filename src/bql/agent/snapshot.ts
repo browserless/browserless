@@ -175,7 +175,12 @@ export const buildSelector = (
   const tag = (domNode.localName || domNode.nodeName || '').toLowerCase();
   const id = attrs.id;
   if (id && (allIdCounts.get(id) ?? 0) <= 1 && !FRAMEWORK_ID.test(id)) {
-    return `${tag}#${escapeCSS(id)}`;
+    if (/^-?[a-z_][\w-]*$/i.test(id)) return `${tag}#${id}`;
+    const escaped = id.replace(
+      /['\\\n\r\f]/g,
+      (c) => `\\${c.charCodeAt(0).toString(16)} `,
+    );
+    return `${tag}[id='${escaped}']`;
   }
   return tag + (selectorAttributes(tag, attrs).next().value ?? '');
 };

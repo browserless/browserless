@@ -54,6 +54,8 @@ describe('Chromium agent WebSocket', function () {
       }
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
+        <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
+        <button id="save" class="primary">Publish</button>
         <input id="upload" type="file"><a id="download" href="/download">Download</a>
         <div id="host"></div><script>host.attachShadow({mode:'open'}).innerHTML='<button>Hidden in shadow</button>'</script>`);
     }).listen(0, '127.0.0.1');
@@ -163,6 +165,18 @@ describe('Chromium agent WebSocket', function () {
         (await call('text', { selector: '#next' })).result.text,
         'Clicked',
       );
+      const save = result.elements.find(
+        (element: { name?: string }) => element.name === 'Save draft',
+      );
+      assert.ok(save);
+      assert.equal(
+        (await call('click', { selector: save.selector })).error,
+        undefined,
+      );
+      assert.equal(
+        (await call('text', { selector: '[id="save.primary"]' })).result.text,
+        'Saved',
+      );
 
       const { result: created } = await call('createTab', {
         url: 'data:text/html,second',
@@ -256,6 +270,52 @@ describe('Chromium agent WebSocket', function () {
           'Unknown method: solve. This method may require Browserless cloud or enterprise.',
         retryable: false,
       });
+    } finally {
+      client.terminate();
+    }
+  });
+
+  it('accepts a file larger than the default BrowserQL message limit', async () => {
+    const client = new WebSocket(`${endpoint}?token=${token}`);
+    try {
+      await once(client, 'open');
+      const call = async (id: number, method: string, params: object) => {
+        const reply = Promise.race([
+          once(client, 'message'),
+          once(client, 'close').then(([code]) => {
+            throw new Error(`Agent connection closed: ${code}`);
+          }),
+        ]);
+        client.send(JSON.stringify({ id, method, params }));
+        return JSON.parse(String((await reply)[0]));
+      };
+      assert.equal(
+        (await call(1, 'goto', { url: fixtureUrl })).result.status,
+        200,
+      );
+      const size = 8 * 1024 * 1024;
+      assert.deepEqual(
+        (
+          await call(2, 'uploadFile', {
+            selector: '#upload',
+            files: [
+              {
+                name: 'large.bin',
+                content: Buffer.alloc(size).toString('base64'),
+              },
+            ],
+          })
+        ).result,
+        { ok: true },
+      );
+      assert.equal(
+        (
+          await call(3, 'evaluate', {
+            content: 'document.querySelector("#upload").files[0].size',
+          })
+        ).result.value,
+        size,
+      );
     } finally {
       client.terminate();
     }

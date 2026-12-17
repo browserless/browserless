@@ -7,6 +7,7 @@ import {
   BrowserlessRoutes,
   ChromiumCDP,
   Logger,
+  MAX_FILE_TRANSFER_MB,
   Request,
   WebsocketRoutes,
   attachHeartbeat,
@@ -64,7 +65,10 @@ export default class ChromiumAgentWebsocketRoute extends BrowserWebsocketRoute<C
     const config = this.config();
     const server = new WebSocketServer({
       noServer: true,
-      maxPayload: config.getMaxPayloadSize(),
+      // Allow base64 plus the JSON envelope unless the operator sets a limit.
+      maxPayload: config.getMaxPayloadSize(
+        4 * Math.ceil((MAX_FILE_TRANSFER_MB * 1024 * 1024) / 3) + 1024 * 1024,
+      ),
     });
     try {
       await new Promise<void>((resolve, reject) => {
