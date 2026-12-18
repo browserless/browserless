@@ -121,6 +121,14 @@ export const errorTypeForAgent = (
   }
   const msg = getErrorMessage(error);
 
+  if (msg === 'Deep iframe selectors are not supported') {
+    return {
+      code: AgentErrorCode.INVALID_PARAMS,
+      message: `${msg}. This feature may require Browserless cloud or enterprise.`,
+      retryable: false,
+    };
+  }
+
   if (
     msg.includes('No target with given id') ||
     msg.includes('Target not found') ||

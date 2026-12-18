@@ -58,6 +58,20 @@ describe('parseEnvelope', function () {
 });
 
 describe('errorTypeForAgent', () => {
+  it('reports unsupported iframe selectors as invalid parameters', () => {
+    expect(
+      errorTypeForAgent(
+        new Error('Deep iframe selectors are not supported'),
+        'click',
+      ),
+    ).to.deep.equal({
+      code: 'INVALID_PARAMS',
+      message:
+        'Deep iframe selectors are not supported. This feature may require Browserless cloud or enterprise.',
+      retryable: false,
+    });
+  });
+
   it('distinguishes timeouts, browser exits and unknown failures', () => {
     for (const [error, method, expected] of [
       [
