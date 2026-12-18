@@ -1,12 +1,96 @@
 import { strict as assert } from 'node:assert';
 import { once, EventEmitter } from 'node:events';
-import { readdir, rm } from 'node:fs/promises';
+import { readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Context } from '../context.js';
 import { AgentAPI } from './agent-api.js';
 import type { CommandRecord } from './types.js';
 
 describe('AgentAPI extension hooks', () => {
+  it('keeps completed downloads for the next reply when the current batch is full', async () => {
+    const cdp = new EventEmitter();
+    const replies = new EventEmitter();
+    let directory = '';
+    class SmallTransferAgent extends AgentAPI {
+      protected override maxFileTransferBytes() {
+        return 8;
+      }
+    }
+    const api = new SmallTransferAgent(
+      {
+        getConfig: () => ({ getDownloadsDir: async () => tmpdir() }),
+        getBrowser: async () => ({
+          getCurrentTargetId: () => 'target',
+          browserCDP: Object.assign(cdp, {
+            send: async (method: string, params: { downloadPath: string }) => {
+              if (method === 'Target.getTargetInfo') return { targetInfo: {} };
+              directory = params.downloadPath;
+              return {};
+            },
+          }),
+        }),
+        close: async () => {},
+      } as unknown as Context,
+      {
+        readyState: 1,
+        send: (frame: string, done: () => void) => {
+          done();
+          replies.emit('reply', JSON.parse(frame));
+        },
+      } as never,
+      { info() {}, debug() {}, error() {} } as never,
+      {},
+      'target',
+      0,
+      { maxPendingBytes: 1024 },
+    );
+    const collect = async (id: number) => {
+      const reply = once(replies, 'reply');
+      api.handleMessage(
+        Buffer.from(JSON.stringify({ id, method: 'getDownloads' })),
+      );
+      return (await reply)[0].result.downloads;
+    };
+    try {
+      assert.deepEqual(await collect(1), []);
+      for (const [guid, data] of [
+        ['first', '1234567'],
+        ['second', 'abcdef'],
+      ]) {
+        await writeFile(join(directory, guid), data);
+        cdp.emit('Browser.downloadWillBegin', {
+          guid,
+          suggestedFilename: `${guid}.txt`,
+        });
+        cdp.emit('Browser.downloadProgress', {
+          guid,
+          state: 'completed',
+          totalBytes: data.length,
+          receivedBytes: data.length,
+        });
+      }
+      const first = await collect(2);
+      assert.deepEqual(
+        first.map(({ filename, data }: { filename: string; data?: string }) => [
+          filename,
+          data,
+        ]),
+        [
+          ['first.txt', 'MTIzNDU2Nw=='],
+          ['second.txt', undefined],
+        ],
+      );
+      assert.equal(first[1].inProgress, true);
+      const second = await collect(3);
+      assert.equal(second.length, 1);
+      assert.equal(second[0].data, 'YWJjZGVm');
+      assert.deepEqual(await collect(4), []);
+    } finally {
+      await api.dispose();
+    }
+  });
+
   it('waits for capture before browser commands and cleans up despite a throwing hook', async () => {
     const events = new EventEmitter();
     let markReady!: () => void;

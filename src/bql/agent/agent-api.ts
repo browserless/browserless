@@ -68,6 +68,7 @@ const DOWNLOAD_MIN_WAIT_MS = 2_000;
 const DOWNLOAD_MAX_WAIT_MS = 8_000;
 const DOWNLOAD_STALL_MS = 6_000;
 const MAX_TRACKED_DOWNLOADS = 20;
+const MAX_PENDING_COMMANDS = 64;
 
 const clamp = (n: number, lo: number, hi: number): number =>
   Math.min(Math.max(n, lo), hi);
@@ -86,6 +87,7 @@ export class AgentAPI<C extends Context = Context> {
   readonly session: AgentSession;
   readonly agentResolvers: Record<string, AgentResolver>;
   protected readonly queue = new Queue({ concurrency: 1, autostart: true });
+  private pendingCommandBytes = 0;
   #stepSeq = 0;
   // guid → download state, tracked from Browser.downloadWillBegin/downloadProgress.
   private readonly downloads = new Map<string, DownloadState>();
@@ -107,6 +109,7 @@ export class AgentAPI<C extends Context = Context> {
     protected readonly bqlResolvers: Record<string, BqlResolver<C>>,
     initialTargetId: string,
     browserPort: number,
+    private readonly ossLimits?: { maxPendingBytes: number },
   ) {
     this.session = {
       browserPort,
@@ -237,6 +240,7 @@ export class AgentAPI<C extends Context = Context> {
   protected async disposeBeforeContextClose(): Promise<void> {}
 
   async dispose(): Promise<void> {
+    if (this.ossLimits) this.queue.end();
     await this.cleanupDownloads().catch((error) =>
       this.logger.error('Agent download cleanup error:', error),
     );
@@ -469,6 +473,18 @@ export class AgentAPI<C extends Context = Context> {
   }
 
   handleMessage(data: WebSocket.RawData): void {
+    if (this.client.readyState !== WebSocket.OPEN) return;
+    const bytes = Array.isArray(data)
+      ? data.reduce((sum, chunk) => sum + chunk.byteLength, 0)
+      : data.byteLength;
+    if (
+      this.ossLimits &&
+      (this.queue.length >= MAX_PENDING_COMMANDS ||
+        this.pendingCommandBytes + bytes > this.ossLimits.maxPendingBytes)
+    ) {
+      this.client.close(1013, 'Agent command queue is full');
+      return;
+    }
     const msg = parseEnvelope(data, this.client);
     if (!msg) return;
     if (!this.isKnownMethod(msg.method)) {
@@ -484,7 +500,18 @@ export class AgentAPI<C extends Context = Context> {
       );
       return;
     }
-    this.enqueue(msg);
+    if (!this.ossLimits) {
+      this.enqueue(msg);
+      return;
+    }
+    this.pendingCommandBytes += bytes;
+    this.queue.push(async () => {
+      try {
+        if (this.client.readyState === WebSocket.OPEN) await this.dispatch(msg);
+      } finally {
+        this.pendingCommandBytes -= bytes;
+      }
+    });
   }
 
   /** The tab this connection is currently driving. */
@@ -575,6 +602,7 @@ export class AgentAPI<C extends Context = Context> {
 
         const downloads = [];
         const cleanup: Array<() => void> = [];
+        let remaining = this.ossLimits ? 4 * Math.ceil(maxBytes / 3) : Infinity;
         for (const [guid, d] of entries) {
           // Known to exceed the cap: never wait for or transfer it. Report
           // metadata + the source URL so the caller can fetch it directly.
@@ -633,12 +661,24 @@ export class AgentAPI<C extends Context = Context> {
                 sourceUrl: d.url,
               });
             } else {
+              const encodedSize = 4 * Math.ceil(size / 3);
+              if (encodedSize > remaining) {
+                downloads.push({
+                  ...base,
+                  inProgress: true,
+                  receivedBytes: size,
+                  totalBytes: size,
+                  sourceUrl: d.url,
+                });
+                continue;
+              }
               const bytes = await readFile(filePath);
               downloads.push({
                 ...this.downloadMetadata(d, bytes),
                 ...base,
                 data: bytes.toString('base64'),
               });
+              remaining -= encodedSize;
             }
           } catch (e) {
             downloads.push({
@@ -818,6 +858,7 @@ export class AgentAPI<C extends Context = Context> {
               newTargetId,
               destination,
               timeout,
+              waitUntil,
             );
           } catch (error) {
             const cleanupTimeout = Math.min(timeout || 2000, 2000);

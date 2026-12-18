@@ -14,11 +14,59 @@ import {
   markSocketAsProxied,
   waitForCDPReady,
 } from '@browserless.io/browserless';
+import type {
+  GraphQLArgument,
+  GraphQLInputField,
+  GraphQLInputType,
+} from 'graphql';
+import {
+  coerceInputLiteral,
+  coerceInputValue,
+  isInputObjectType,
+  isListType,
+  isNonNullType,
+} from 'graphql';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer } from 'ws';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export type QuerySchema = AgentQuerySchema;
+
+function schemaDefault({
+  default: input,
+  defaultValue,
+  type,
+}: GraphQLArgument | GraphQLInputField): unknown {
+  if (!input) return defaultValue;
+  return input.literal
+    ? coerceInputLiteral(input.literal, type)
+    : coerceInputValue(input.value, type);
+}
+
+// JSON agent commands accept some values the GraphQL transport does not (for
+// example lowercase waitUntil values). Apply schema defaults without coercion.
+function inputDefaults(value: unknown, type: GraphQLInputType): unknown {
+  if (value == null) return value;
+  if (isNonNullType(type)) return inputDefaults(value, type.ofType);
+  if (isListType(type) && Array.isArray(value))
+    return value.map((item) => inputDefaults(item, type.ofType));
+  if (
+    !isInputObjectType(type) ||
+    typeof value !== 'object' ||
+    Array.isArray(value)
+  )
+    return value;
+  const input = { ...value } as Record<string, unknown>;
+  for (const field of Object.values(type.getFields())) {
+    if (Object.hasOwn(input, field.name)) {
+      input[field.name] = inputDefaults(input[field.name], field.type);
+    } else {
+      const fallback = schemaDefault(field);
+      if (fallback !== undefined) input[field.name] = fallback;
+    }
+  }
+  return input;
+}
 
 export default class ChromiumAgentWebsocketRoute extends BrowserWebsocketRoute<ChromiumCDP> {
   name = BrowserlessRoutes.ChromiumAgentWebsocketRoute;
@@ -58,17 +106,28 @@ export default class ChromiumAgentWebsocketRoute extends BrowserWebsocketRoute<C
     const resolvers: Record<string, BqlResolver> = Object.fromEntries(
       Object.entries(fields).map(([name, field]) => [
         name,
-        async (params, context) =>
-          field.resolve!(undefined, params, context, undefined!),
+        async (params, context) => {
+          const args = { ...params };
+          for (const arg of field.args) {
+            if (Object.hasOwn(args, arg.name)) {
+              args[arg.name] = inputDefaults(args[arg.name], arg.type);
+            } else {
+              const fallback = schemaDefault(arg);
+              if (fallback !== undefined) args[arg.name] = fallback;
+            }
+          }
+          return field.resolve!(undefined, args, context, undefined!);
+        },
       ]),
     );
     const config = this.config();
+    // Allow base64 plus the JSON envelope unless the operator sets a limit.
+    const defaultMaxPayload =
+      4 * Math.ceil((MAX_FILE_TRANSFER_MB * 1024 * 1024) / 3) + 1024 * 1024;
+    const maxPayload = config.getMaxPayloadSize(defaultMaxPayload);
     const server = new WebSocketServer({
       noServer: true,
-      // Allow base64 plus the JSON envelope unless the operator sets a limit.
-      maxPayload: config.getMaxPayloadSize(
-        4 * Math.ceil((MAX_FILE_TRANSFER_MB * 1024 * 1024) / 3) + 1024 * 1024,
-      ),
+      maxPayload,
     });
     try {
       await new Promise<void>((resolve, reject) => {
@@ -92,6 +151,9 @@ export default class ChromiumAgentWebsocketRoute extends BrowserWebsocketRoute<C
             resolvers,
             id,
             browserPort,
+            {
+              maxPendingBytes: maxPayload > 0 ? maxPayload : defaultMaxPayload,
+            },
           );
           const stopHeartbeat = attachHeartbeat(client, logger);
           client.on('message', (data) => agent.handleMessage(data));

@@ -52,7 +52,18 @@ describe('Chromium agent WebSocket', function () {
         res.end(bytes);
         return;
       }
+      if (req.url === '/tab-script') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript' });
+        void delay(150).then(() => res.end('document.title += " and loaded"'));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'text/html' });
+      if (req.url === '/headers') {
+        res.end(
+          `<title>${req.headers['x-agent-fixture'] ?? 'missing'}</title><script async src="/tab-script"></script>`,
+        );
+        return;
+      }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
         <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
         <button id="save" class="primary">Publish</button>
@@ -178,10 +189,20 @@ describe('Chromium agent WebSocket', function () {
         'Saved',
       );
 
-      const { result: created } = await call('createTab', {
-        url: 'data:text/html,second',
-        activate: false,
+      assert.doesNotMatch(
+        (await call('html', { clean: {} })).result.html,
+        /<script/,
+      );
+      await call('setExtraHTTPHeaders', {
+        headers: [{ name: 'x-agent-fixture', value: 'configured' }],
       });
+      const { result: created } = await call('createTab', {
+        url: `${fixtureUrl}/headers`,
+        activate: false,
+        waitUntil: 'load',
+        timeout: 5000,
+      });
+      assert.equal(created.title, 'configured and loaded');
       const { result: tabs } = await call('getTabs');
       assert.equal(tabs.tabs.length, 2);
       assert.equal(
@@ -194,6 +215,7 @@ describe('Chromium agent WebSocket', function () {
         (await call('switchTab', { targetId: created.targetId })).error,
         undefined,
       );
+      assert.equal((await call('title')).result.title, 'configured and loaded');
       assert.equal(
         (await call('closeTab', { targetId: created.targetId })).error,
         undefined,
