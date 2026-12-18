@@ -51,8 +51,8 @@ describe('deep-selector syntax', () => {
   });
 });
 
-describe('deep-selector: countMatches iframe URL filter', function () {
-  it('reads the iframe src from flattened attributes and counts only matches in the matching frame', function () {
+describe('deep-selector: iframe URL filter', function () {
+  it('matches and counts buttons only in the requested frame', function () {
     // parentFrame.attributes is a flat [name, value, …] array — countMatches must
     // pair it to read `src`. Splitting individual entries on '=' yielded '' and
     // rejected every terminal match (count 0), so iframe dups couldn't be refined.
@@ -98,5 +98,10 @@ describe('deep-selector: countMatches iframe URL filter', function () {
     // Two duplicate buttons live in the matching iframe; the third sits in a frame
     // whose src doesn't match the pattern and must be excluded.
     expect(countMatches(query, nodes as never)).to.equal(2);
+    expect(match(query, nodes as never)?.nodeId).to.equal(2);
+
+    const otherFrameOnly = nodes.slice(3) as never;
+    expect(countMatches(query, otherFrameOnly)).to.equal(0);
+    expect(match(query, otherFrameOnly)).to.equal(null);
   });
 });

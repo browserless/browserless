@@ -372,18 +372,12 @@ export function match(query: ParseResult, nodes: Protocol.DOM.Node[]) {
           // This is the last selector, check iframe context if needed
           if (isIframeContext && query.urlPattern) {
             const parentFrame = findParentFrame(node, nodes);
-            if (parentFrame) {
-              const srcAttr = parentFrame.attributes?.find((attr) => {
-                const [name] = attr.split('=');
-                return name === 'src';
-              });
-              if (srcAttr) {
-                const [, value] = srcAttr.split('=');
-                if (!isMatch(value || '', query.urlPattern)) {
-                  continue;
-                }
-              }
-            }
+            const frameSrc = dupleToObject(parentFrame?.attributes ?? []).src;
+            if (
+              typeof frameSrc === 'string' &&
+              !isMatch(frameSrc, query.urlPattern)
+            )
+              continue;
           }
           return node;
         }
