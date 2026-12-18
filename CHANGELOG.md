@@ -1,5 +1,44 @@
 # Changelog
 
+## [2.66.1](https://github.com/browserless/browserless/compare/v2.66.0...v2.66.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* aggregate metric durations in linear time ([#5761](https://github.com/browserless/browserless/issues/5761)) ([963f8b9](https://github.com/browserless/browserless/commit/963f8b9eaa17761d6d41a0b5949eb0a6f7736438))
+* clear a stale SingletonLock before launching Chrome ([#5689](https://github.com/browserless/browserless/issues/5689)) ([a9137b5](https://github.com/browserless/browserless/commit/a9137b5186c52a82de27015ba4a288abf1e5cee8))
+* confine static file resolution to public roots ([#5765](https://github.com/browserless/browserless/issues/5765)) ([24ff2e8](https://github.com/browserless/browserless/commit/24ff2e86ab7fbb29b0471ea30ee9193ca9ebb67f))
+* fall back to the Authorization header when ?token= is empty ([#5740](https://github.com/browserless/browserless/issues/5740)) ([fa7f904](https://github.com/browserless/browserless/commit/fa7f904f8e290cfb60fd587df01e738cbbc34155))
+* harden request matching, encrypted writes and protected launches ([#5767](https://github.com/browserless/browserless/issues/5767)) ([689ee34](https://github.com/browserless/browserless/commit/689ee34438ee01dd591b57775d46a1fb6a9d17a6))
+* isolate debugger installer staging ([#5766](https://github.com/browserless/browserless/issues/5766)) ([d31dc03](https://github.com/browserless/browserless/commit/d31dc036d2058cdbfd9027cd9410c0eb9394f393))
+* require a signed page URL to create pages without a token ([#5768](https://github.com/browserless/browserless/issues/5768)) ([db695d4](https://github.com/browserless/browserless/commit/db695d46fa6a502fba875f6819db0871ea0cdae2))
+
+
+### Build System & Runtime
+
+* bump lint-staged from 17.6.3 to 17.7.0 in the minor-and-patch group ([#5754](https://github.com/browserless/browserless/issues/5754)) ([0dfe31b](https://github.com/browserless/browserless/commit/0dfe31b9ee0981965c88fb6cbc39bc9011c7bbfb))
+* bump Node to v26.15.1 ([#5772](https://github.com/browserless/browserless/issues/5772)) ([ea6a189](https://github.com/browserless/browserless/commit/ea6a189fd16cdd236c5a20816e3314b1ff144b65))
+* bump systeminformation from 5.33.34 to 6.0.0 ([#5764](https://github.com/browserless/browserless/issues/5764)) ([f422a04](https://github.com/browserless/browserless/commit/f422a04febd6677f5fe0236df09972eb1a2cc2b2))
+* bump the github-actions group with 2 updates ([#5760](https://github.com/browserless/browserless/issues/5760)) ([122ff38](https://github.com/browserless/browserless/commit/122ff38e152599685695aa1e82f15636c3100961))
+* bump the minor-and-patch group with 2 updates ([#5769](https://github.com/browserless/browserless/issues/5769)) ([3fe75f5](https://github.com/browserless/browserless/commit/3fe75f5a969e8905f1ac18f9fda7e07472017ac0))
+* bump the minor-and-patch group with 3 updates ([#5758](https://github.com/browserless/browserless/issues/5758)) ([7139917](https://github.com/browserless/browserless/commit/7139917b737db3f5cda80c3b4c144122becac5b5))
+* bump the minor-and-patch group with 3 updates ([#5763](https://github.com/browserless/browserless/issues/5763)) ([03003e0](https://github.com/browserless/browserless/commit/03003e0bf9dc304c0a1c2e169e56e5210a77163f))
+* bump the minor-and-patch group with 3 updates ([#5771](https://github.com/browserless/browserless/issues/5771)) ([3d6484d](https://github.com/browserless/browserless/commit/3d6484ddb5eeb830a1349b18ba266706a5ba8ab4))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `26.1.0`
+- playwright-core: `1.66.0`, `1.65.2`, `1.64.1`, `1.63.0`, and `1.62.1`.
+- Chromium: `160.0.8195.19`
+- Chrome: `159.0.8154.112` (amd64 only)
+- Firefox: `162.0`
+- Webkit: `27.2`
+- Edge: `159.0.4402.70` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.66.0](https://github.com/browserless/browserless/compare/v2.65.2...v2.66.0) (2026-12-09)
 
 
