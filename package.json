@@ -1,6 +1,6 @@
 {
   "name": "@browserless.io/browserless",
-  "version": "2.66.0",
+  "version": "2.66.1",
   "license": "SSPL",
   "description": "Self-hosted headless browsers in Docker for Puppeteer, Playwright and AI agents. Or use our cloud.",
   "author": "browserless.io",
