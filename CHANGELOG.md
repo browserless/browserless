@@ -32,10 +32,10 @@
 - puppeteer-core: `26.1.0`
 - playwright-core: `1.66.0`, `1.65.2`, `1.64.1`, `1.63.0`, and `1.62.1`.
 - Chromium: `160.0.8195.19`
-- Chrome: `159.0.8154.107` (amd64 only)
+- Chrome: `159.0.8154.112` (amd64 only)
 - Firefox: `162.0`
 - Webkit: `27.2`
-- Edge: `159.0.4402.55` (amd64 only)
+- Edge: `159.0.4402.70` (amd64 only)
 
 <!-- browser-versions:end -->
 
