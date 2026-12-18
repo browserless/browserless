@@ -303,7 +303,10 @@ export class Config extends EventEmitter {
   protected cpuOverloadHysteresis = +(
     process.env.CPU_OVERLOAD_HYSTERESIS ?? '10'
   );
-  protected maxPayloadSize = +(process.env.MAX_PAYLOAD_SIZE ?? '10485760'); // Default 10MB
+  protected maxPayloadSize =
+    process.env.MAX_PAYLOAD_SIZE === undefined
+      ? undefined
+      : Number(process.env.MAX_PAYLOAD_SIZE);
   protected cdpMaxInboundPayload = Config.validateCdpMaxInboundPayload(
     process.env.CDP_MAX_INBOUND_PAYLOAD === undefined ||
       process.env.CDP_MAX_INBOUND_PAYLOAD === ''
@@ -596,8 +599,8 @@ export class Config extends EventEmitter {
   public setCpuOverloadHysteresis(value: number): number {
     return (this.cpuOverloadHysteresis = value);
   }
-  public getMaxPayloadSize(): number {
-    return this.maxPayloadSize;
+  public getMaxPayloadSize(defaultBytes = 10 * 1024 * 1024): number {
+    return this.maxPayloadSize ?? defaultBytes;
   }
   /** Optional operator limit in bytes; transport defaults apply when unset. */
   public getCdpMaxInboundPayload(): number | undefined {

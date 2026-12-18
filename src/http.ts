@@ -102,6 +102,7 @@ export enum WebsocketRoutes {
   chromeBQL = '/chrome/bql?(/)',
   chromePlaywright = '/chrome/playwright?(/)',
   chromium = '/chromium?(/)',
+  chromiumAgent = '/chromium/agent?(/)',
   chromiumBQL = '/chromium/bql?(/)',
   chromiumPlaywright = '/chromium/playwright?(/)',
   edge = '/edge?(/)',

@@ -59,6 +59,7 @@ export interface BQLBrowserAPIOptions {
   logger: Logger;
   req: Request;
   blockConsentModals: boolean;
+  closeOnPageDisconnect?: boolean;
 }
 export interface ConsoleEvent {
   type: string;
@@ -410,6 +411,9 @@ export class BQLBrowserAPI {
   };
   private starting?: Promise<void>;
   private targetOrder = new Map<string, number>();
+  // Keep one configured connection per background-created tab. Reuse it on
+  // activation so the page never has two owners for request interception.
+  private readonly backgroundTargets = new Map<string, Connection>();
   private targetSequence = 0;
   private rejectedDocuments = new Set<Connection>();
   protected currentFrames = new WeakMap<Connection, Protocol.Page.Frame>();
@@ -434,6 +438,7 @@ export class BQLBrowserAPI {
     this.logger = options.logger;
     this.req = options.req;
     this.blockConsentModals = options.blockConsentModals;
+    this.closeOnPageDisconnect = options.closeOnPageDisconnect ?? true;
     this.events.setMaxListeners(0);
   }
 
@@ -569,6 +574,11 @@ export class BQLBrowserAPI {
       };
       const destroyed = (event: Protocol.Target.TargetDestroyedEvent) => {
         this.targetOrder.delete(event.targetId);
+        const connection = this.backgroundTargets.get(event.targetId);
+        if (connection) {
+          this.backgroundTargets.delete(event.targetId);
+          this.retireTarget(connection);
+        }
       };
       this.browserCDP.on('Target.targetCreated', created);
       this.browserCDP.on('Target.targetDestroyed', destroyed);
@@ -599,6 +609,41 @@ export class BQLBrowserAPI {
     });
     if (!response.ok) throw new Error('Unable to query browser targets');
     return response.json();
+  }
+
+  public async getTargetForConnection(targetId: string): Promise<Connection> {
+    const endpoint = this.browser.wsEndpoint();
+    if (!endpoint) throw new Error('Browser has no CDP endpoint');
+    return this.connect(
+      new URL(`/devtools/page/${encodeURIComponent(targetId)}`, endpoint).href,
+    );
+  }
+
+  public async navigateBackgroundTarget(
+    targetId: string,
+    url: string,
+    timeout = this.timeout,
+    waitUntil?: WaitUntil,
+  ): Promise<void> {
+    await this.assertNavigationAllowed(url);
+    const conn = await this.getTargetForConnection(targetId);
+    this.backgroundTargets.set(targetId, conn);
+    try {
+      await this.setupTarget(conn, 'page');
+    } catch (error) {
+      this.backgroundTargets.delete(targetId);
+      this.retireTarget(conn);
+      throw error;
+    }
+    const waiting = waitUntil
+      ? this.waitForDocument(waitUntil, timeout, conn)
+      : undefined;
+    const navigate = conn
+      .send('Page.navigate', { url }, { timeout })
+      .then(({ errorText }) => {
+        if (errorText) throw new Error(errorText);
+      });
+    await Promise.all([navigate, waiting]);
   }
 
   protected async setupTarget(cdp: Connection, kind: string): Promise<void> {
@@ -862,6 +907,13 @@ export class BQLBrowserAPI {
     await cdp.send('Network.enable');
     await cdp.send('Page.setLifecycleEventsEnabled', { enabled: true });
     await this.configureFetch(cdp);
+    await this.applyTargetPreferences(cdp);
+    if (this.closed || !this.clients.has(cdp))
+      throw new Error('Target setup cancelled');
+    await this.onTargetAttached(cdp, kind);
+  }
+
+  private async applyTargetPreferences(cdp: Connection): Promise<void> {
     await cdp.send('Network.setExtraHTTPHeaders', { headers: this.headers });
     await cdp.send('Emulation.setScriptExecutionDisabled', {
       value: !this.jsEnabled,
@@ -870,9 +922,6 @@ export class BQLBrowserAPI {
       await this.applyUserAgent(cdp, this.userAgentValue);
     if (this.mediaType)
       await cdp.send('Emulation.setEmulatedMedia', { media: this.mediaType });
-    if (this.closed || !this.clients.has(cdp))
-      throw new Error('Target setup cancelled');
-    await this.onTargetAttached(cdp, kind);
   }
 
   public async ensureConsoleCapture(): Promise<void> {
@@ -3749,17 +3798,25 @@ export class BQLBrowserAPI {
       }
       if (target) {
         const previous = this.mainCDP;
+        const previousId = this.getCurrentTargetId();
+        const background = this.backgroundTargets.get(target.id);
         let next: Connection | undefined;
         try {
           next =
             target.id === this.getCurrentTargetId() &&
             !(previous as Connection & { readonly _closed?: boolean })._closed
               ? previous
-              : await this.connect(target.webSocketDebuggerUrl);
+              : (background ??
+                (await this.connect(target.webSocketDebuggerUrl)));
           this.mainCDP = next;
           await bounded(
             (async () => {
-              await this.setupTarget(next!, 'page');
+              if (next && next === background) {
+                await this.configureFetch(next);
+                await this.applyTargetPreferences(next);
+              } else {
+                await this.setupTarget(next!, 'page');
+              }
               if (this.closed || this.mainCDP !== next)
                 throw new Error('Target setup cancelled');
               await this.browserCDP.send('Target.activateTarget', {
@@ -3783,11 +3840,20 @@ export class BQLBrowserAPI {
             Math.max(1, timeout - (Date.now() - start)),
             'Window title',
           );
-          if (next !== previous) this.retireTarget(previous);
+          if (
+            next !== previous &&
+            this.backgroundTargets.get(previousId ?? '') !== previous
+          )
+            this.retireTarget(previous);
           return { success: true, url: target.url, title: currentTitle };
         } catch (error) {
           this.mainCDP = previous;
-          if (next && next !== previous) this.retireTarget(next);
+          if (
+            next &&
+            next !== previous &&
+            this.backgroundTargets.get(target.id) !== next
+          )
+            this.retireTarget(next);
           lastError = error instanceof Error ? error.message : String(error);
         }
       }
@@ -3883,6 +3949,7 @@ export class BQLBrowserAPI {
       this.cleanup.splice(0).forEach((fn) => fn());
       const mainWasRegistered = this.clients.has(this.mainCDP);
       for (const cdp of this.clients) this.retireTarget(cdp);
+      this.backgroundTargets.clear();
       if (!mainWasRegistered) this.mainCDP?.dispose();
       this.browserCDP?.dispose();
       this.clients.clear();
