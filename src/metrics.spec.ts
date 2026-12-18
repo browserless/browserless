@@ -46,4 +46,27 @@ describe('Metrics', () => {
     expect(m.get()).have.property('running', 0);
     expect(m.get()).have.property('maxConcurrent', 2);
   });
+
+  it('retains lifetime counters across interval resets', () => {
+    const m = new Metrics();
+    m.addRunning();
+    m.addRunning();
+    m.addRunning();
+    m.addSuccessful(10);
+    m.addError(5);
+    m.addQueued();
+    m.addRejected();
+    m.addTimedout(1);
+    m.reset();
+
+    expect(m.getLifetime()).to.deep.equal({
+      successful: 1,
+      error: 1,
+      timedout: 1,
+      queued: 1,
+      rejected: 1,
+      maxConcurrent: 3,
+    });
+    expect(m.get()).have.property('successful', 0);
+  });
 });

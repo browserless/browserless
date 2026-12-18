@@ -54,6 +54,7 @@
     "src/*",
     "static/*",
     "CHANGELOG.md",
+    "TELEMETRY.md",
     "tsconfig.json"
   ],
   "dependencies": {

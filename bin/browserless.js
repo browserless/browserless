@@ -30,12 +30,18 @@ if (typeof process.env.DEBUG === 'undefined') {
 }
 
 let browserless;
+let telemetry;
 let stopping;
 const shutdown = (code) => {
   if (code) process.exitCode = code;
   return (stopping ??= (async () => {
     try {
-      await browserless?.stop();
+      const reporting = telemetry?.stop();
+      try {
+        await browserless?.stop();
+      } finally {
+        await reporting;
+      }
     } catch (error) {
       console.error('Failed to stop:', error);
       process.exitCode = 1;
@@ -255,6 +261,7 @@ const start = async (dev = false) => {
     token,
     webhooks,
   });
+  if (!dev) telemetry = new defaults.Telemetry(config, metrics);
 
   browserless.setStaticSDKDir(path.join(projectDir, 'static'));
 
@@ -271,11 +278,14 @@ const start = async (dev = false) => {
   webSocketRoutes.forEach((r) => browserless.addWebSocketRoute(r));
 
   log(`Starting Browserless HTTP Service`);
-  browserless.start().catch(async (err) => {
-    if (!(err instanceof InvalidConfig)) throw err;
-    console.error(`Failed to start: ${err.message}`);
-    await shutdown(1);
-  });
+  browserless
+    .start()
+    .then(() => telemetry?.start())
+    .catch(async (err) => {
+      if (!(err instanceof InvalidConfig)) throw err;
+      console.error(`Failed to start: ${err.message}`);
+      await shutdown(1);
+    });
 };
 
 const buildDocker = async () => {
