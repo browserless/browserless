@@ -1,7 +1,34 @@
 import { expect } from 'chai';
-import { countMatches, parse } from './deep-selector.js';
+import { countMatches, match, parse } from './deep-selector.js';
 
 describe('deep-selector syntax', () => {
+  it('matches the same child with or without spaces around the combinator', () => {
+    const nodes = [
+      { nodeId: 1, nodeName: 'DIV' },
+      {
+        nodeId: 2,
+        nodeName: 'BUTTON',
+        parentId: 1,
+        attributes: ['id', 'save draft'],
+      },
+      {
+        nodeId: 3,
+        nodeName: 'BUTTON',
+        parentId: 1,
+        attributes: ['id', 'draft'],
+      },
+    ];
+    for (const selector of [
+      "< div>button[id='save draft']",
+      "< div > button[id='save draft']  ",
+    ]) {
+      const query = parse(selector);
+      expect(match(query, nodes as never)?.nodeId).to.equal(2);
+      expect(countMatches(query, nodes as never)).to.equal(1);
+    }
+    expect(countMatches(parse('<  '), nodes as never)).to.equal(3);
+  });
+
   it('treats quoted brackets, pipes, and punctuation as attribute data', () => {
     const { selectors } = parse(
       `< button[data-id="a]|b:#c.d"].active:nth-child(12)`,

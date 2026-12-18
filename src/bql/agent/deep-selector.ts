@@ -139,10 +139,12 @@ export function parse(selector: string): ParseResult {
   let start = 0;
   for (let i = 0; i < syntax.length; i++) {
     if (!allowedCombinators.includes(syntax[i])) continue;
-    parts.push(source.slice(start, i));
+    if (start < i) parts.push(source.slice(start, i));
     start = i + 1;
   }
-  parts.push(source.slice(start));
+  if (start < source.length || parts.length === 0) {
+    parts.push(source.slice(start));
+  }
 
   // Extract URL pattern if present (first part should be a URL pattern, not a CSS selector)
   let urlPattern: string | null = null;
