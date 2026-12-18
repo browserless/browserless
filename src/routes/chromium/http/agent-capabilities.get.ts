@@ -21,6 +21,7 @@ const manifest: ResponseSchema = {
   capabilities: {
     snapshot: { available: true, primitives: ['snapshot'] },
     'enterprise-session-options': { available: false, primitives: [] },
+    'rest-live-viewer': { available: false, primitives: [] },
     tabs: {
       available: true,
       primitives: ['getTabs', 'createTab', 'switchTab', 'closeTab'],

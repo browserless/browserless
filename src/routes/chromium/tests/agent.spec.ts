@@ -73,10 +73,15 @@ describe('Chromium agent WebSocket', function () {
         );
         return;
       }
+      if (req.url === '/editor') {
+        res.end('<textarea id="tinymce">Fixture text</textarea>');
+        return;
+      }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
         <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
         <button id="save" class="primary">Publish</button>
         <input id="upload" type="file"><a id="download" href="/download">Download</a>
+        <iframe src="/editor"></iframe>
         <div id="host"></div><script>host.attachShadow({mode:'open'}).innerHTML='<button>Hidden in shadow</button>'</script>`);
     }).listen(0, '127.0.0.1');
     await once(fixture, 'listening');
@@ -119,6 +124,7 @@ describe('Chromium agent WebSocket', function () {
     for (const name of ['snapshot', 'tabs', 'uploads', 'downloads']) {
       assert.equal(manifest.capabilities[name]?.available, true, name);
     }
+    assert.equal(manifest.capabilities['rest-live-viewer']?.available, false);
     assert.notEqual(manifest.capabilities['secret-capture']?.available, true);
     assert.equal(launches, initial);
   });
@@ -316,6 +322,11 @@ describe('Chromium agent WebSocket', function () {
           'Unknown method: solve. This method may require Browserless cloud or enterprise.',
         retryable: false,
       });
+      await call('goto', { url: fixtureUrl });
+      assert.ok((await call('waitForSelector', { selector: 'iframe' })).result);
+      const { error } = await call('click', { selector: '< #tinymce' });
+      assert.equal(error.code, 'INVALID_PARAMS');
+      assert.match(error.message, /Deep iframe selectors are not supported/);
     } finally {
       client.terminate();
       await app.getLifecycle().whenIdle();
