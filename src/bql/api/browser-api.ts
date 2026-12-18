@@ -3811,8 +3811,12 @@ export class BQLBrowserAPI {
           this.mainCDP = next;
           await bounded(
             (async () => {
-              if (next === background) await this.applyTargetPreferences(next!);
-              else await this.setupTarget(next!, 'page');
+              if (next && next === background) {
+                await this.configureFetch(next);
+                await this.applyTargetPreferences(next);
+              } else {
+                await this.setupTarget(next!, 'page');
+              }
               if (this.closed || this.mainCDP !== next)
                 throw new Error('Target setup cancelled');
               await this.browserCDP.send('Target.activateTarget', {

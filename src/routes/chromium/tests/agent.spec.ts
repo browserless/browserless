@@ -57,6 +57,15 @@ describe('Chromium agent WebSocket', function () {
         void delay(150).then(() => res.end('document.title += " and loaded"'));
         return;
       }
+      if (req.url === '/auth') {
+        const authorized =
+          req.headers.authorization === 'Basic Zml4dHVyZTpwYXNzd29yZA==';
+        if (!authorized)
+          res.setHeader('WWW-Authenticate', 'Basic realm="fixture"');
+        res.writeHead(authorized ? 200 : 401);
+        res.end();
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'text/html' });
       if (req.url === '/headers') {
         res.end(
@@ -212,10 +221,25 @@ describe('Chromium agent WebSocket', function () {
         false,
       );
       assert.equal(
+        (
+          await call('authenticate', {
+            username: 'fixture',
+            password: 'password',
+            origin: fixtureUrl,
+          })
+        ).error,
+        undefined,
+      );
+      assert.equal(
         (await call('switchTab', { targetId: created.targetId })).error,
         undefined,
       );
       assert.equal((await call('title')).result.title, 'configured and loaded');
+      assert.equal(
+        (await call('goto', { url: `${fixtureUrl}/auth`, timeout: 3000 }))
+          .result?.status,
+        200,
+      );
       assert.equal(
         (await call('closeTab', { targetId: created.targetId })).error,
         undefined,
