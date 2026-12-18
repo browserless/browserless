@@ -130,10 +130,19 @@ export function parse(selector: string): ParseResult {
     throw new Error('Deep selectors must start with a "<" symbol');
   }
 
-  // Remove the initial '< ' and split by allowed combinators
-  const parts = selector
-    .replace('< ', '')
-    .split(new RegExp(`[${allowedCombinators.join('')}]`));
+  // Find combinators outside attribute values, then slice the original text.
+  const source = selector.slice(2);
+  const syntax = replaceAttributeSpans(source, (value) =>
+    '_'.repeat(value.length),
+  );
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < syntax.length; i++) {
+    if (!allowedCombinators.includes(syntax[i])) continue;
+    parts.push(source.slice(start, i));
+    start = i + 1;
+  }
+  parts.push(source.slice(start));
 
   // Extract URL pattern if present (first part should be a URL pattern, not a CSS selector)
   let urlPattern: string | null = null;

@@ -9,32 +9,42 @@ import {
 } from './snapshot.js';
 
 describe('frame snapshot selectors', () => {
-  it('uses a verified fallback when a quoted ID cannot round-trip', async () => {
-    const domNodes = [
-      { nodeId: 1, backendNodeId: 1, nodeName: 'BUTTON', localName: 'button' },
-      {
-        nodeId: 2,
-        backendNodeId: 2,
-        nodeName: 'BUTTON',
-        localName: 'button',
-        attributes: ['id', 'save"draft', 'data-testid', 'save-draft'],
-      },
-    ];
-    const cdp = {
-      send: async () => ({
-        nodes: [{ role: { value: 'button' }, backendDOMNodeId: 2 }],
-      }),
-    };
-    const { elements } = await getFrameElements(cdp as never, {
-      frameId: 'frame',
-      maxElements: 10,
-      includeInformational: false,
-      domNodes,
+  for (const attributes of [
+    ['id', 'save"draft', 'data-testid', 'save-draft'],
+    ['id', 'save draft'],
+  ]) {
+    it(`targets the right button with ID ${JSON.stringify(attributes[1])}`, async () => {
+      const domNodes = [
+        {
+          nodeId: 1,
+          backendNodeId: 1,
+          nodeName: 'BUTTON',
+          localName: 'button',
+        },
+        {
+          nodeId: 2,
+          backendNodeId: 2,
+          nodeName: 'BUTTON',
+          localName: 'button',
+          attributes,
+        },
+      ];
+      const cdp = {
+        send: async () => ({
+          nodes: [{ role: { value: 'button' }, backendDOMNodeId: 2 }],
+        }),
+      };
+      const { elements } = await getFrameElements(cdp as never, {
+        frameId: 'frame',
+        maxElements: 10,
+        includeInformational: false,
+        domNodes,
+      });
+      expect(
+        match(parse(elements[0].selector), domNodes as never)?.backendNodeId,
+      ).to.equal(2);
     });
-    expect(
-      match(parse(elements[0].selector), domNodes as never)?.backendNodeId,
-    ).to.equal(2);
-  });
+  }
 });
 
 describe('snapshot: resolveMaxElements', function () {
