@@ -1,10 +1,41 @@
 import { expect } from 'chai';
+import { match, parse } from './deep-selector.js';
 import {
   buildSelector,
   escapeCSS,
+  getFrameElements,
   resolveMaxElements,
   sanitizeText,
 } from './snapshot.js';
+
+describe('frame snapshot selectors', () => {
+  it('uses a verified fallback when a quoted ID cannot round-trip', async () => {
+    const domNodes = [
+      { nodeId: 1, backendNodeId: 1, nodeName: 'BUTTON', localName: 'button' },
+      {
+        nodeId: 2,
+        backendNodeId: 2,
+        nodeName: 'BUTTON',
+        localName: 'button',
+        attributes: ['id', 'save"draft', 'data-testid', 'save-draft'],
+      },
+    ];
+    const cdp = {
+      send: async () => ({
+        nodes: [{ role: { value: 'button' }, backendDOMNodeId: 2 }],
+      }),
+    };
+    const { elements } = await getFrameElements(cdp as never, {
+      frameId: 'frame',
+      maxElements: 10,
+      includeInformational: false,
+      domNodes,
+    });
+    expect(
+      match(parse(elements[0].selector), domNodes as never)?.backendNodeId,
+    ).to.equal(2);
+  });
+});
 
 describe('snapshot: resolveMaxElements', function () {
   it('defaults to 500 for undefined, NaN, and Infinity', function () {

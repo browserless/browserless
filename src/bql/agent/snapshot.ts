@@ -773,6 +773,18 @@ const collectElements = async (
         ) ??
         rawSelector;
     }
+    // CSS escapes in IDs do not necessarily round-trip through deep selectors.
+    if (
+      (skipRefinement || inShadow || crossOriginFrame) &&
+      /['"\\\s]/.test(attrs.id ?? '') &&
+      uniqueDeepTarget(rawSelector) !== backendDOMNodeId
+    ) {
+      const fallback = [...selectorAttributes(tag, attrs, true)]
+        .map((attribute) => tag + attribute)
+        .find((candidate) => uniqueDeepTarget(candidate) === backendDOMNodeId);
+      if (!fallback) continue;
+      rawSelector = fallback;
+    }
     // Don't feed a deep ref back into ordinary CSS/positional refinement.
     const selector =
       inShadow || (crossOriginFrame && verifyDeepRef)
