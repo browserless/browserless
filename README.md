@@ -248,6 +248,7 @@ Deploy the open source image to your own server with a hosting provider template
 
 [![Deploy on Hostinger](https://assets.hostinger.com/vps/deploy.svg)](https://www.hostg.xyz/aff_c?offer_id=815&aff_id=249489&url_id=7167)
 [![Deploy on Dokploy](./assets/deploy-dokploy.svg)](https://dokploy.com/templates/browserless)
+[![Deploy on Weeny Cloud](./assets/deploy-weeny-cloud.svg)](https://weeny.cloud/deploy/browserless)
 
 </td>
 </tr>
