@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.67.0](https://github.com/browserless/browserless/compare/v2.66.1...v2.67.0) (2026-12-21)
+
+
+### Features
+
+* add Chromium agent WebSocket ([#5762](https://github.com/browserless/browserless/issues/5762)) ([8b9bb87](https://github.com/browserless/browserless/commit/8b9bb8701a5c7443782f19c6b14204343d894e42))
+
+
+### Build System & Runtime
+
+* bump the github-actions group with 3 updates ([#5775](https://github.com/browserless/browserless/issues/5775)) ([8617d2b](https://github.com/browserless/browserless/commit/8617d2ba2a8c00ee0ffcaa04d90fbdf2da596de3))
+* bump the minor-and-patch group with 6 updates ([#5774](https://github.com/browserless/browserless/issues/5774)) ([dc3e801](https://github.com/browserless/browserless/commit/dc3e8016ac16b133a1593268a542aee610220b97))
+
 ## [2.66.1](https://github.com/browserless/browserless/compare/v2.66.0...v2.66.1) (2026-12-18)
 
 
