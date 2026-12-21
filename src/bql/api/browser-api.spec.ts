@@ -361,6 +361,22 @@ test('navigation ignores old documents and removes listeners on timeout', async 
   });
   await assert.rejects(waiting, /timed out/);
   assert.equal(api.client.listenerCount('Page.lifecycleEvent'), 0);
+  assert.ok(
+    !api.client.calls.some(({ method }) => method === 'Page.stopLoading'),
+  );
+});
+
+test('a timed-out goto stops its load before returning', async () => {
+  const api = new API();
+  api.client.handler = (method) => {
+    if (method === 'Page.stopLoading') return new Promise(() => {});
+    return undefined;
+  };
+  await assert.rejects(
+    api.goto({ url: 'https://example.com/slow', timeout: 10 }),
+    Timeout,
+  );
+  assert.equal(api.client.calls.at(-1)?.method, 'Page.stopLoading');
 });
 
 test('cached history restores settle without replayed lifecycle events', async () => {
@@ -2662,6 +2678,47 @@ test('tab-managing APIs reconnect when the selected target connection has closed
   await api.close();
 });
 
+test('switching to a background tab replaces its closed connection', async () => {
+  const stale = new CDP('background');
+  const replacement = new CDP('background');
+  class TabAPI extends API {
+    override async getTargetForConnection() {
+      return stale as any;
+    }
+    override async listPageTargets() {
+      return [
+        {
+          id: 'background',
+          type: 'page',
+          title: 'Background',
+          url: 'https://example.com/',
+          webSocketDebuggerUrl: replacement.url(),
+        },
+      ];
+    }
+    protected override async connect() {
+      return replacement as any;
+    }
+  }
+  const api = new TabAPI();
+  await api.navigateBackgroundTarget('background', 'https://example.com/');
+  stale.dispose();
+  stale.handler = () => {
+    throw new Error('Connection closed');
+  };
+  try {
+    assert.equal(
+      (await api.switchToWindow({ targetId: 'background', timeout: 100 }))
+        .success,
+      true,
+    );
+    assert.equal(api.getCurrentTargetId(), 'background');
+    assert.equal(stale.listenerCount('Network.responseReceived'), 0);
+  } finally {
+    await api.close();
+  }
+});
+
 for (const title of ['Tab ?', 'Tab [12]']) {
   test(`window switching matches UTF-16 target titles for ${title}`, async () => {
     class Switching extends API {
@@ -3160,6 +3217,7 @@ test('scroll coordinates are absolute and a page sweep returns to the top', asyn
     if (method !== 'Runtime.evaluate') return {};
     const value = await runInNewContext(params.expression, {
       window,
+      innerWidth: 80,
       innerHeight: 100,
       document: { documentElement: { scrollHeight: 250 } },
       setTimeout: (fn: () => void) => {
@@ -3170,6 +3228,16 @@ test('scroll coordinates are absolute and a page sweep returns to the top', asyn
   };
   await api.scroll({ x: 5, y: 11 });
   assert.deepEqual(position, [5, 11]);
+  for (const [direction, expected] of [
+    ['down', [5, 111]],
+    ['right', [85, 111]],
+    ['up', [85, 11]],
+    ['left', [5, 11]],
+  ] as const) {
+    const params = { direction, wait: true };
+    await api.scroll(params);
+    assert.deepEqual(position, expected);
+  }
   await api.scroll({ throughPage: true });
   assert.ok(positions.some(([, y]) => y >= 200));
   assert.deepEqual(position, [0, 0]);
