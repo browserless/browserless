@@ -1,0 +1,27 @@
+name: Source SBOM
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  scan:
+    if: github.event_name != 'release'
+    permissions:
+      contents: read
+      packages: read
+    uses: browserless/.github/.github/workflows/sbom.yml@154ff6460a28b33d83ff7090e800fa7c0393219a
+
+  release-sbom:
+    if: github.event_name == 'release'
+    permissions:
+      contents: write
+      packages: read
+    uses: browserless/.github/.github/workflows/sbom.yml@154ff6460a28b33d83ff7090e800fa7c0393219a
+    with:
+      release-tag: ${{ github.event.release.tag_name }}
