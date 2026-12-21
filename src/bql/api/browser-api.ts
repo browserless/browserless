@@ -2245,10 +2245,10 @@ export class BQLBrowserAPI {
     let errorText: string | null = null;
     let timedOut = false;
     const waiting = this.waitForNavigation(args.waitUntil, args.timeout).catch(
-      async (error: unknown) => {
+      (error: unknown) => {
         if (error instanceof Timeout) {
           timedOut = true;
-          await cdp.send('Page.stopLoading').catch(() => {});
+          void cdp.send('Page.stopLoading').catch(() => {});
         }
         throw error;
       },
@@ -3822,7 +3822,15 @@ export class BQLBrowserAPI {
       if (target) {
         const previous = this.mainCDP;
         const previousId = this.getCurrentTargetId();
-        const background = this.backgroundTargets.get(target.id);
+        const stored = this.backgroundTargets.get(target.id);
+        const stale = (
+          stored as (Connection & { readonly _closed?: boolean }) | undefined
+        )?._closed;
+        const background = stale ? undefined : stored;
+        if (stale && stored) {
+          this.backgroundTargets.delete(target.id);
+          this.retireTarget(stored);
+        }
         let next: Connection | undefined;
         try {
           next =
@@ -3863,8 +3871,10 @@ export class BQLBrowserAPI {
             Math.max(1, timeout - (Date.now() - start)),
             'Window title',
           );
+          if (stale) this.backgroundTargets.set(target.id, next);
           if (
             next !== previous &&
+            (!stale || previous !== stored) &&
             this.backgroundTargets.get(previousId ?? '') !== previous
           )
             this.retireTarget(previous);

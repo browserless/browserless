@@ -368,6 +368,10 @@ test('navigation ignores old documents and removes listeners on timeout', async 
 
 test('a timed-out goto stops its load before returning', async () => {
   const api = new API();
+  api.client.handler = (method) => {
+    if (method === 'Page.stopLoading') return new Promise(() => {});
+    return undefined;
+  };
   await assert.rejects(
     api.goto({ url: 'https://example.com/slow', timeout: 10 }),
     Timeout,
@@ -2672,6 +2676,47 @@ test('tab-managing APIs reconnect when the selected target connection has closed
   replacement.value = 'Recovered';
   assert.equal((await api.title()).value, 'Recovered');
   await api.close();
+});
+
+test('switching to a background tab replaces its closed connection', async () => {
+  const stale = new CDP('background');
+  const replacement = new CDP('background');
+  class TabAPI extends API {
+    override async getTargetForConnection() {
+      return stale as any;
+    }
+    override async listPageTargets() {
+      return [
+        {
+          id: 'background',
+          type: 'page',
+          title: 'Background',
+          url: 'https://example.com/',
+          webSocketDebuggerUrl: replacement.url(),
+        },
+      ];
+    }
+    protected override async connect() {
+      return replacement as any;
+    }
+  }
+  const api = new TabAPI();
+  await api.navigateBackgroundTarget('background', 'https://example.com/');
+  stale.dispose();
+  stale.handler = () => {
+    throw new Error('Connection closed');
+  };
+  try {
+    assert.equal(
+      (await api.switchToWindow({ targetId: 'background', timeout: 100 }))
+        .success,
+      true,
+    );
+    assert.equal(api.getCurrentTargetId(), 'background');
+    assert.equal(stale.listenerCount('Network.responseReceived'), 0);
+  } finally {
+    await api.close();
+  }
 });
 
 for (const title of ['Tab ?', 'Tab [12]']) {
