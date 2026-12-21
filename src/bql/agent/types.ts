@@ -87,7 +87,7 @@ export const METHOD_DEFAULTS: Record<string, Record<string, unknown>> = {
   hover: { scroll: true, wait: true, visible: false, timeout: 5000 },
   select: { scroll: true, wait: true, visible: false, timeout: 5000 },
   checkbox: { scroll: true, wait: true, visible: false, timeout: 5000 },
-  scroll: { selector: 'body', direction: 'down', wait: true, visible: false },
+  scroll: { direction: 'down', wait: true, visible: false },
   goto: { waitUntil: 'domcontentloaded', timeout: 30000 },
   text: { timeout: 5000, visible: false },
   html: { timeout: 5000, visible: false },

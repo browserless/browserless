@@ -1691,7 +1691,7 @@ export class BQLBrowserAPI {
     await this.inputDriver.type(result.cdp, args.text, delay);
     return { ...result, text: args.text, time: Date.now() - start };
   }
-  public async checkbox(args: ElementArgs & { checked: boolean }) {
+  public async checkbox(args: ElementArgs & { checked?: boolean }) {
     const start = Date.now();
     const rect = await this.waitForSelector({
       ...args,
@@ -1704,7 +1704,8 @@ export class BQLBrowserAPI {
         content: `(() => { const el = ${this.selectorExpression(args.selector)}[0]; if (!el || el.tagName !== 'INPUT' || !['checkbox','radio'].includes(el.type)) throw new Error('Element must be a checkbox or a radio button'); return el.checked; })()`,
       });
     const { value: checked } = await readChecked();
-    if (checked === args.checked)
+    const target = args.checked ?? !checked;
+    if (checked === target)
       return {
         selector: args.selector,
         x: rect.x + rect.width / 2,
@@ -1712,7 +1713,7 @@ export class BQLBrowserAPI {
         time: Date.now() - start,
       };
     const result = await this.click({ ...args, cdp: rect.cdp });
-    if ((await readChecked()).value !== args.checked)
+    if ((await readChecked()).value !== target)
       throw new Error('Checked status did not change after clicking');
     return { ...result, time: Date.now() - start };
   }
@@ -1731,6 +1732,7 @@ export class BQLBrowserAPI {
       const el = ${this.selectorExpression(args.selector)}[0];
       if (!(el instanceof HTMLSelectElement)) throw new Error('Element is not a select');
       const values = new Set(${JSON.stringify(values)}); let chosen = false;
+      if (values.size && ![...el.options].some(option => values.has(option.value))) throw new Error('No option matches the requested value');
       for (const option of el.options) { const selected = values.has(option.value) && (el.multiple || !chosen); option.selected = selected; if (selected) chosen = true; }
       if (!chosen) el.selectedIndex = -1;
       el.dispatchEvent(new Event('input', {bubbles:true})); el.dispatchEvent(new Event('change', {bubbles:true}));
@@ -1744,6 +1746,7 @@ export class BQLBrowserAPI {
       x?: number;
       y?: number;
       throughPage?: boolean;
+      direction?: 'up' | 'down' | 'left' | 'right';
     },
   ) {
     const start = Date.now();
@@ -1755,11 +1758,18 @@ export class BQLBrowserAPI {
       throw new Error(
         'throughPage cannot be combined with coordinates or selector',
       );
+    const byDirection =
+      !args.throughPage &&
+      !args.selector &&
+      args.x === undefined &&
+      args.y === undefined &&
+      args.direction;
     if (
       !args.throughPage &&
       !args.selector &&
       args.x === undefined &&
-      args.y === undefined
+      args.y === undefined &&
+      !args.direction
     )
       throw new Error('scroll requires coordinates or selector');
     if (args.selector)
@@ -1775,7 +1785,9 @@ export class BQLBrowserAPI {
         ? `${this.selectorExpression(args.selector)}[0].scrollIntoView({block:'center',inline:'center'})`
         : args.throughPage
           ? `(async() => { const deadline = Date.now() + ${args.timeout ?? this.timeout}; try { for (let y=0; y < (document.documentElement?.scrollHeight ?? 0) && Date.now() < deadline; y += Math.max(1, innerHeight)) { window.scrollTo(0,y); await new Promise(r => setTimeout(r,50)); } } finally { window.scrollTo(0,0); } })()`
-          : `window.scrollTo(${args.x ?? 0},${args.y ?? 0})`,
+          : byDirection
+            ? `window.scrollBy(${byDirection === 'left' ? '-innerWidth' : byDirection === 'right' ? 'innerWidth' : '0'},${byDirection === 'up' ? '-innerHeight' : byDirection === 'down' ? 'innerHeight' : '0'})`
+            : `window.scrollTo(${args.x ?? 0},${args.y ?? 0})`,
     });
     // Allow the composited surface to catch up before a following capture.
     if (args.selector) await pause(100);
@@ -2229,12 +2241,22 @@ export class BQLBrowserAPI {
     await this.beforeNavigate(url);
     this.resetNetwork(command !== 'Page.navigate');
     this.navigationError = null;
+    const cdp = this.mainCDP;
     let errorText: string | null = null;
-    const waiting = this.waitForNavigation(args.waitUntil, args.timeout);
-    const sent = this.mainCDP
+    let timedOut = false;
+    const waiting = this.waitForNavigation(args.waitUntil, args.timeout).catch(
+      async (error: unknown) => {
+        if (error instanceof Timeout) {
+          timedOut = true;
+          await cdp.send('Page.stopLoading').catch(() => {});
+        }
+        throw error;
+      },
+    );
+    const sent = cdp
       .send(command, params)
       .then((r) => {
-        if (!r || !('errorText' in r) || !r.errorText) return false;
+        if (timedOut || !r || !('errorText' in r) || !r.errorText) return false;
         const intentional =
           this.rejectedDocuments.has(this.mainCDP) ||
           (!!url &&
@@ -2248,6 +2270,7 @@ export class BQLBrowserAPI {
         return intentional;
       })
       .catch((error: unknown) => {
+        if (timedOut) return false;
         this.events.emit('failure', error);
         throw error;
       });

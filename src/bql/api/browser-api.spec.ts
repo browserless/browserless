@@ -361,6 +361,18 @@ test('navigation ignores old documents and removes listeners on timeout', async 
   });
   await assert.rejects(waiting, /timed out/);
   assert.equal(api.client.listenerCount('Page.lifecycleEvent'), 0);
+  assert.ok(
+    !api.client.calls.some(({ method }) => method === 'Page.stopLoading'),
+  );
+});
+
+test('a timed-out goto stops its load before returning', async () => {
+  const api = new API();
+  await assert.rejects(
+    api.goto({ url: 'https://example.com/slow', timeout: 10 }),
+    Timeout,
+  );
+  assert.equal(api.client.calls.at(-1)?.method, 'Page.stopLoading');
 });
 
 test('cached history restores settle without replayed lifecycle events', async () => {
@@ -3160,6 +3172,7 @@ test('scroll coordinates are absolute and a page sweep returns to the top', asyn
     if (method !== 'Runtime.evaluate') return {};
     const value = await runInNewContext(params.expression, {
       window,
+      innerWidth: 80,
       innerHeight: 100,
       document: { documentElement: { scrollHeight: 250 } },
       setTimeout: (fn: () => void) => {
@@ -3170,6 +3183,16 @@ test('scroll coordinates are absolute and a page sweep returns to the top', asyn
   };
   await api.scroll({ x: 5, y: 11 });
   assert.deepEqual(position, [5, 11]);
+  for (const [direction, expected] of [
+    ['down', [5, 111]],
+    ['right', [85, 111]],
+    ['up', [85, 11]],
+    ['left', [5, 11]],
+  ] as const) {
+    const params = { direction, wait: true };
+    await api.scroll(params);
+    assert.deepEqual(position, expected);
+  }
   await api.scroll({ throughPage: true });
   assert.ok(positions.some(([, y]) => y >= 200));
   assert.deepEqual(position, [0, 0]);

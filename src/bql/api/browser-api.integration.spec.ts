@@ -55,8 +55,13 @@ describe('raw CDP browser primitives', () => {
     });
     let authRequests = 0;
     let scriptHeader: string | string[] | undefined;
+    let slowLoad: Promise<void> | undefined;
     const server = createServer((req, res) => {
       res.setHeader('Content-Type', 'text/html');
+      if (req.url === '/slow') {
+        slowLoad = once(res, 'close').then(() => undefined);
+        return;
+      }
       if (req.url === '/auth') {
         authRequests++;
         res.setHeader('Cache-Control', 'no-store');
@@ -427,7 +432,7 @@ describe('raw CDP browser primitives', () => {
       'hello',
     );
     assert.equal((await api.evaluate({ content: 'window.keys' })).value, 5);
-    await api.checkbox({ selector: '#check', checked: true });
+    await api.checkbox({ selector: '#check' });
     const unchanged = await api.checkbox({ selector: '#check', checked: true });
     assert.ok('x' in unchanged && 'y' in unchanged);
     assert.equal(typeof unchanged.x, 'number');
@@ -456,6 +461,18 @@ describe('raw CDP browser primitives', () => {
     assert.deepEqual(
       (await api.select({ selector: '#select', value: 'b' })).value,
       ['b'],
+    );
+    await assert.rejects(
+      api.select({ selector: '#select', value: 'missing' }),
+      /No option matches/,
+    );
+    assert.equal(
+      (
+        await api.evaluate({
+          content: "document.querySelector('#select').value",
+        })
+      ).value,
+      'b',
     );
     await api.hover({ selector: '#click', scroll: true });
     await api.scroll({ y: 100 });
@@ -618,6 +635,13 @@ describe('raw CDP browser primitives', () => {
     );
     await api.reject({ enabled: false });
     await api.waitForNetworkIdle({ idleTime: 10 });
+    await assert.rejects(
+      api.goto({ url: `${origin}/slow`, timeout: 500 }),
+      /Navigation timed out/,
+    );
+    assert.ok(slowLoad, 'Chromium sent the slow request');
+    await slowLoad;
+    assert.equal((await api.goto({ url: `${origin}/` })).status, 200);
     await api.goto({ url: `${origin}/second`, waitUntil: 'domContentLoaded' });
     assert.equal((await api.back({ waitUntil: 'load' }))?.url, `${origin}/`);
     assert.equal(
