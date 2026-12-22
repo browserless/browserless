@@ -35,6 +35,12 @@ interface JSONSchema {
 
 interface HandlerOptions {
   connectToken?: string | null;
+  /**
+   * HTTP address the host page and its WebSocket use to reach this server.
+   * Defaults to the server's own address. The page itself is always served
+   * through request interception, so only the WebSocket opens a connection.
+   */
+  serverAddress?: string | null;
   downloadPath?: string;
   protocolTimeout?: number;
 }
@@ -45,6 +51,12 @@ interface HandlerHooks {
    */
   beforeRun?: (page: Page) => Promise<void>;
 }
+
+const toWebSocketAddress = (httpAddress: string): string => {
+  const url = new URL(httpAddress);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.href;
+};
 
 export default (
     config: Config,
@@ -65,12 +77,13 @@ export default (
     // origin local (http://localhost:<port>) also means the in-page WS to
     // ws://localhost:<port> is same-origin — an HTTPS external address
     // would otherwise trigger a mixed-content block.
-    const functionRequestPath = makeExternalURL(
-      config.getServerAddress(),
-      functionPath,
-    );
+    const serverAddress = options.serverAddress ?? config.getServerAddress();
+    const serverWebSocketAddress = options.serverAddress
+      ? toWebSocketAddress(options.serverAddress)
+      : config.getServerWebSocketAddress();
+    const functionRequestPath = makeExternalURL(serverAddress, functionPath);
     const functionIndexHTML = makeExternalURL(
-      config.getServerAddress(),
+      serverAddress,
       functionPath,
       '/index.html',
     );
@@ -101,7 +114,7 @@ export default (
     // string, which fails the connect route's token schema - omit the
     // param entirely rather than send an empty one.
     const browserWSEndpoint = makeExternalURL(
-      config.getServerWebSocketAddress(),
+      serverWebSocketAddress,
       'function',
       'connect',
       browserID,
