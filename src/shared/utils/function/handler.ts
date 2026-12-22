@@ -77,7 +77,7 @@ export default (
     // origin local (http://localhost:<port>) also means the in-page WS to
     // ws://localhost:<port> is same-origin — an HTTPS external address
     // would otherwise trigger a mixed-content block.
-    const serverAddress = options.serverAddress ?? config.getServerAddress();
+    const serverAddress = options.serverAddress || config.getServerAddress();
     const serverWebSocketAddress = options.serverAddress
       ? toWebSocketAddress(options.serverAddress)
       : config.getServerWebSocketAddress();
