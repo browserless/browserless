@@ -63,6 +63,7 @@
 
 - [Get Started in Seconds](#-get-started-in-seconds)
 - [BrowserQL](#browserql)
+- [Agent WebSocket](#agent-websocket)
 - [Features](#-features)
 - [Customisable Deployment Options](#-customisable-deployment-options)
 - [Why Browserless?](#-why-browserless)
@@ -155,6 +156,63 @@ See [BrowserQL usage](docs/bql.md) for both WebSocket modes, subscriptions,
 export chaining and errors, and [module extensions](docs/bql-extensions.md) for
 adding fields through standard GraphQL SDL and dependency injection.
 
+## Agent WebSocket
+
+`/chromium/agent` (v2.67.0 and later) drives a Chromium browser with one JSON
+command per message: `goto`, `snapshot`, `click`, `type`, `screenshot`, tabs,
+uploads, downloads and the other BrowserQL actions. Each connection gets its
+own browser, and commands run in the order you send them. It's the endpoint
+the [Browserless MCP server](https://github.com/browserless/browserless-mcp)
+uses to give AI clients a browser, and you can call it directly.
+
+```sh
+docker run -d --name browserless --shm-size=2g -p 127.0.0.1:3940:3000 \
+  -e TOKEN=local-token -e CONCURRENT=5 -e TIMEOUT=900000 \
+  ghcr.io/browserless/chromium:v2.67.0
+```
+
+`TIMEOUT` caps each connection's lifetime and defaults to 30 seconds, so raise
+it for agent sessions. Then send `goto` and `snapshot` (Node.js 22 or later):
+
+```js
+// Node.js 22+ has a built-in WebSocket client.
+const ws = new WebSocket(
+  'ws://127.0.0.1:3940/chromium/agent?token=local-token',
+);
+await new Promise((resolve) => (ws.onopen = resolve));
+
+// Commands run one at a time, so the next message answers the last command.
+const send = (id, method, params = {}) =>
+  new Promise((resolve, reject) => {
+    ws.addEventListener(
+      'message',
+      ({ data }) => {
+        const { result, error } = JSON.parse(data);
+        error
+          ? reject(new Error(`${error.code}: ${error.message}`))
+          : resolve(result);
+      },
+      { once: true },
+    );
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+
+const { status } = await send(1, 'goto', { url: 'https://example.com' });
+const { title, elements } = await send(2, 'snapshot');
+console.log(status, title, elements);
+ws.close();
+```
+
+Each message is `{ id, method, params }`, and each reply is `{ id, result }` or
+`{ id, error: { code, message, retryable } }`.
+`GET /chromium/agent/capabilities?token=local-token` reports what the endpoint
+supports without starting a browser.
+
+- [Agent WebSocket reference](https://docs.browserless.io/enterprise/open-source/agent-websocket?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=agent):
+  every method, parameter, default, error code and limit
+- [Self-host the MCP server with open-source Browserless](https://docs.browserless.io/mcp/browserless-mcp-server/self-host-open-source?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=agent):
+  connect Claude Code, Cursor, VS Code or Codex to this endpoint
+
 ## ✨ Features
 
 ### General Features
@@ -162,6 +220,7 @@ adding fields through standard GraphQL SDL and dependency injection.
 - **Parallelism and queueing** — Handle multiple sessions with configurable concurrency limits
 - **Debug Viewer** — Actively view and debug running browser sessions in real-time
 - **Unforked libraries** — Works seamlessly with standard Puppeteer and Playwright
+- **[Agent WebSocket](#agent-websocket)** — Drive Chromium with JSON commands and page snapshots, directly or through a self-hosted MCP server
 - **Fonts & emoji** — All system fonts and emoji support out-of-the-box
 - **Configurable timeouts** — Set session timers and health-checks to keep things running smoothly
 - **Error tolerant** — If Chrome crashes, Browserless won't
