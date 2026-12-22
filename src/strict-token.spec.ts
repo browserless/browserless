@@ -12,15 +12,15 @@ import { expect } from 'chai';
 import { fileURLToPath } from 'url';
 import getPort from 'get-port';
 
-const withEnv = (value: string | undefined, fn: () => void) => {
-  const prior = process.env.STRICT_TOKEN_USE;
-  if (value === undefined) delete process.env.STRICT_TOKEN_USE;
-  else process.env.STRICT_TOKEN_USE = value;
+const withEnv = <T>(name: string, value: string | undefined, fn: () => T) => {
+  const prior = process.env[name];
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
   try {
-    fn();
+    return fn();
   } finally {
-    if (prior === undefined) delete process.env.STRICT_TOKEN_USE;
-    else process.env.STRICT_TOKEN_USE = prior;
+    if (prior === undefined) delete process.env[name];
+    else process.env[name] = prior;
   }
 };
 
@@ -38,16 +38,16 @@ const route = (auth: HTTPRoute['auth'], name = 'SomeRoute') =>
 describe('STRICT_TOKEN_USE', () => {
   describe('Config', () => {
     it('defaults to false', () => {
-      withEnv(undefined, () =>
+      withEnv('STRICT_TOKEN_USE', undefined, () =>
         expect(new Config().getStrictTokenUse()).to.equal(false),
       );
     });
 
     it('reads "true" and "false"', () => {
-      withEnv('true', () =>
+      withEnv('STRICT_TOKEN_USE', 'true', () =>
         expect(new Config().getStrictTokenUse()).to.equal(true),
       );
-      withEnv('false', () =>
+      withEnv('STRICT_TOKEN_USE', 'false', () =>
         expect(new Config().getStrictTokenUse()).to.equal(false),
       );
     });
@@ -216,6 +216,7 @@ describe('STRICT_TOKEN_USE', () => {
 
     it('exits 1 with a message when on without a TOKEN', async () => {
       const { code, stderr } = await run({
+        ALLOW_UNAUTHENTICATED: 'true',
         DEBUG: '-*',
         PORT: String(await getPort()),
         STRICT_TOKEN_USE: 'true',
@@ -223,5 +224,71 @@ describe('STRICT_TOKEN_USE', () => {
       expect(code).to.equal(1);
       expect(stderr).to.include('STRICT_TOKEN_USE');
     });
+
+    it('exits 1 with setup instructions when TOKEN is empty and no opt-in is set', async () => {
+      const { code, stderr } = await run({
+        ALLOW_UNAUTHENTICATED: '',
+        DEBUG: '-*',
+        PORT: String(await getPort()),
+        STRICT_TOKEN_USE: 'false',
+      });
+      expect(code).to.equal(1);
+      expect(stderr).to.include('ALLOW_UNAUTHENTICATED=true');
+    });
   });
+});
+
+describe('Startup authentication', () => {
+  let browserless: Browserless | undefined;
+
+  afterEach(async () => {
+    await browserless?.stop();
+    browserless = undefined;
+  });
+
+  for (const optIn of [undefined, '', 'false', '1']) {
+    it(`requires a TOKEN when ALLOW_UNAUTHENTICATED is ${JSON.stringify(optIn)}`, async () => {
+      const config = withEnv(
+        'ALLOW_UNAUTHENTICATED',
+        optIn,
+        () => new Config(),
+      );
+      config.setToken(null);
+      config.setStrictTokenUse(false);
+      config.setPort(await getPort());
+      browserless = new Browserless({ config });
+
+      const error = await browserless.start().then(
+        () => null,
+        (err: Error) => err,
+      );
+      expect(error?.message ?? 'server started').to.include(
+        'ALLOW_UNAUTHENTICATED=true',
+      );
+      const response = await fetch(
+        `http://localhost:${config.getPort()}/sessions`,
+      ).catch(() => null);
+      expect(response, 'expected no server to be listening').to.equal(null);
+    });
+  }
+
+  for (const token of [null, 'test-token']) {
+    it(`honors ${token ? 'the configured TOKEN' : 'explicit tokenless operation'}`, async () => {
+      const config = withEnv(
+        'ALLOW_UNAUTHENTICATED',
+        'true',
+        () => new Config(),
+      );
+      config.setToken(token);
+      config.setStrictTokenUse(false);
+      config.setPort(await getPort());
+      browserless = new Browserless({ config });
+      await browserless.start();
+
+      const url = `http://localhost:${config.getPort()}/sessions`;
+      expect((await fetch(url)).status).to.equal(token ? 401 : 200);
+      if (token)
+        expect((await fetch(`${url}?token=${token}`)).status).to.equal(200);
+    });
+  }
 });

@@ -247,6 +247,7 @@ export class Config extends EventEmitter {
     : path.join(__dirname, '..', 'build', 'routes');
 
   protected token = process.env.TOKEN || null;
+  protected allowUnauthenticated = process.env.ALLOW_UNAUTHENTICATED === 'true';
   protected strictTokenUse = !!parseEnvVars(false, 'STRICT_TOKEN_USE');
   protected pageSigningKey = process.env.BROWSER_PAGE_SIGNING_KEY || null;
   protected tokenHeader = Config.validateTokenHeader(
@@ -343,6 +344,10 @@ export class Config extends EventEmitter {
 
   public getToken(): string | null {
     return this.token;
+  }
+
+  public getAllowUnauthenticated(): boolean {
+    return this.allowUnauthenticated;
   }
 
   /**

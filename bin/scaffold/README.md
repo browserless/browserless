@@ -133,7 +133,7 @@ With a configured `TOKEN` and non-strict authentication:
 - A function-valued `auth` decides per request whether credentials are required. It runs after input validation, with validated query parameters and, for HTTP, the parsed and validated body, so a tokenless caller can receive a validation error before the policy runs. Resolving to `false` lets that request through without credentials. `true`, any other result, a thrown error or a rejected promise requires valid credentials (401). Callers with valid credentials always pass. Policy methods retain their route receiver (`this`).
 - Set `strictAuthPolicy = true` alongside a function-valued `auth` to make it an access policy instead: missing or invalid credentials receive 401 before body reads and schema validation, and the function must then resolve to exactly `true`. `false`, other results and errors deny access with 403 Forbidden, which does not count toward unauthorized-request metrics.
 
-Without a configured `TOKEN`, the default Token service leaves policies inert and permits requests without credentials. `STRICT_TOKEN_USE=true` continues to require credentials and bypass function policies on non-exempt routes; the static-file route retains its exemption. Global and route `before` hooks keep their existing ordering before authentication and input validation.
+Startup requires `TOKEN` or the explicit setting `ALLOW_UNAUTHENTICATED=true`. If the SDK or an upstream proxy provides all authorization without a built-in token, use that setting to acknowledge tokenless startup. Without `TOKEN`, the default Token service leaves policies inert and permits requests without credentials. `STRICT_TOKEN_USE=true` always requires `TOKEN` and bypasses function policies on non-exempt routes; the static-file route retains its exemption. Global and route `before` hooks keep their existing ordering before authentication and input validation.
 
 ### Where the token is read from
 
@@ -616,7 +616,7 @@ Otherwise all other hooks are there for injecting side-effect like behaviors and
 
 ## Running in Development
 
-After the project has been set up, you can use npm commands to build and run your code. The most important of these is the `npm run dev` command, which will do the following:
+After the project has been set up, set `TOKEN` to a private random value and export it before running `npm run dev`. Send that token with requests to routes that require authentication. The command will do the following:
 
 - Compile your TypeScript files into a NodeJS compatible `build` directory.
 - Load your authored routes and generate runtime validations for them.

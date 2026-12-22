@@ -37,8 +37,8 @@
     "lint": "cross-env eslint . --fix",
     "prepack": "npm run build:dev",
     "prettier": "prettier '{src,functions,scripts,bin,external,.github}/**/*.{js,ts,json,yml,yaml,md}' --log-level error --write",
-    "test": "npm run build:tests && cross-env DEBUG=quiet mocha",
-    "coverage": "npm run build:ts && c8 --reporter=text --reporter=html --reporter=lcov cross-env DEBUG=quiet mocha",
+    "test": "npm run build:tests && cross-env ALLOW_UNAUTHENTICATED=true DEBUG=quiet mocha",
+    "coverage": "npm run build:ts && c8 --reporter=text --reporter=html --reporter=lcov cross-env ALLOW_UNAUTHENTICATED=true DEBUG=quiet mocha",
     "start": "env-cmd -f .env node build",
     "prepare": "husky"
   },

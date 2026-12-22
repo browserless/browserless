@@ -6,6 +6,7 @@ set -e
 npm ci --include=dev
 
 # Setup Env Variables
+export ALLOW_UNAUTHENTICATED=true
 export DEBUG=-*
 export PUPPETEER_DISABLE_HEADLESS_WARNING=true
 

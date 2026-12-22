@@ -543,10 +543,17 @@ export class Browserless extends EventEmitter {
   }
 
   public async start() {
-    if (this.config.getStrictTokenUse() && !this.config.getToken()) {
-      throw new InvalidConfig(
-        `STRICT_TOKEN_USE is enabled but no TOKEN is configured. Set TOKEN or disable STRICT_TOKEN_USE.`,
-      );
+    if (!this.config.getToken()) {
+      if (this.config.getStrictTokenUse()) {
+        throw new InvalidConfig(
+          'STRICT_TOKEN_USE requires TOKEN. Set TOKEN or disable STRICT_TOKEN_USE and explicitly allow tokenless startup with ALLOW_UNAUTHENTICATED=true.',
+        );
+      }
+      if (!this.config.getAllowUnauthenticated()) {
+        throw new InvalidConfig(
+          'No TOKEN is configured. Set TOKEN or explicitly allow tokenless startup with ALLOW_UNAUTHENTICATED=true.',
+        );
+      }
     }
 
     const httpRoutes: Array<HTTPRoute | BrowserHTTPRoute> = [];
