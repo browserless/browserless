@@ -1,8 +1,35 @@
 import { expect } from 'chai';
 import { Config } from '@browserless.io/browserless';
 import { rejects } from 'node:assert/strict';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 describe('Config', () => {
+  it('requires opt-in to enable the installed debugger', async () => {
+    const originalStatic = process.env.STATIC;
+    const originalDebugger = process.env.ENABLE_DEBUGGER;
+    const staticDir = await mkdtemp(join(tmpdir(), 'browserless-static-'));
+    try {
+      await mkdir(join(staticDir, 'debugger'));
+      process.env.STATIC = staticDir;
+      delete process.env.ENABLE_DEBUGGER;
+      expect(await new Config().hasDebugger()).to.equal(false);
+      process.env.ENABLE_DEBUGGER = '';
+      expect(await new Config().hasDebugger()).to.equal(false);
+      process.env.ENABLE_DEBUGGER = 'true';
+      expect(await new Config().hasDebugger()).to.equal(true);
+      process.env.ENABLE_DEBUGGER = 'false';
+      expect(await new Config().hasDebugger()).to.equal(false);
+    } finally {
+      if (originalStatic === undefined) delete process.env.STATIC;
+      else process.env.STATIC = originalStatic;
+      if (originalDebugger === undefined) delete process.env.ENABLE_DEBUGGER;
+      else process.env.ENABLE_DEBUGGER = originalDebugger;
+      await rm(staticDir, { recursive: true, force: true });
+    }
+  });
+
   it('checks the network namespace only when the operator opts in', async () => {
     const original = process.env.BROWSER_EGRESS_NAMESPACE;
     try {

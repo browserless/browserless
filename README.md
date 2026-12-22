@@ -266,6 +266,8 @@ Select the deployment model that best fits your needs:
 
 Free, self-hosted solution with core browser automation capabilities.
 
+Set `ENABLE_DEBUGGER=true` to enable the built-in debugger UI on images that include it.
+
 **Best for:** Testing, development, and small projects
 
 [↓ Quickstart above](#-get-started-in-seconds) · [Docs](https://docs.browserless.io/enterprise/open-source?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=open-source)
