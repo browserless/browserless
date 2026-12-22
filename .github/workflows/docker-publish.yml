@@ -438,3 +438,12 @@ jobs:
 
       - name: Inspect ${{ matrix.image }} manifest
         run: docker buildx imagetools inspect "ghcr.io/browserless/${{ matrix.image }}:${TAG}"
+
+      - name: Record the published release image
+        if: startsWith(inputs.tag, 'v2.')
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: published-${{ matrix.image }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
