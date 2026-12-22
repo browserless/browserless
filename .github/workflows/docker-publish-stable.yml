@@ -56,7 +56,9 @@ jobs:
 
   image-sbom:
     needs: sbom-targets
-    if: ${{ needs.sbom-targets.outputs.targets != '{"include":[]}' }}
+    if: >-
+      !cancelled() && needs.sbom-targets.result == 'success' &&
+      needs.sbom-targets.outputs.targets != '{"include":[]}'
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.sbom-targets.outputs.targets) }}
