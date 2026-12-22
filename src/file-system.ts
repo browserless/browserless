@@ -11,11 +11,14 @@ export class FileSystem extends EventEmitter {
   // their read-modify-write cycles and drop entries.
   protected writeChains: Map<string, Promise<void>> = new Map();
   protected currentAESKey: Buffer;
+  private readonly fileEncryptionSecret: Buffer | null;
   protected logger = new Logger('file-system');
 
   constructor(protected config: Config) {
     super();
     this.currentAESKey = config.getAESKey();
+    const token = config.getToken();
+    this.fileEncryptionSecret = token ? Buffer.from(token) : null;
   }
 
   /**
@@ -51,8 +54,11 @@ export class FileSystem extends EventEmitter {
 
     const prior = this.writeChains.get(path) ?? Promise.resolve();
     const task = prior.then(async () => {
-      const key = this.currentAESKey;
-      if (shouldEncode && Config.isFallbackAESKey(key)) {
+      const secret = this.fileEncryptionSecret;
+      if (
+        shouldEncode &&
+        (!secret || Config.isFallbackAESKey(this.currentAESKey))
+      ) {
         throw new Error('Encrypted writes require a private token or key');
       }
 
@@ -66,9 +72,10 @@ export class FileSystem extends EventEmitter {
         contents.splice(0, contents.length - maxEntries);
       }
 
-      const encoded = shouldEncode
-        ? await encrypt(contents.join('\n'), key)
-        : contents.join('\n');
+      const encoded =
+        shouldEncode && secret
+          ? encrypt(contents.join('\n'), secret)
+          : contents.join('\n');
 
       await writeFile(path, encoded.toString());
       this.fsMap.set(path, contents);
@@ -109,7 +116,7 @@ export class FileSystem extends EventEmitter {
     // Keep the original read key so existing files can still be recovered.
     const decoded =
       encoded && contents.length
-        ? await decrypt(contents, this.currentAESKey)
+        ? decrypt(contents, this.fileEncryptionSecret, this.currentAESKey)
         : contents;
     const splitContents = decoded.length ? decoded.split('\n') : [];
 

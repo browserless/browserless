@@ -1,6 +1,6 @@
 import { Config, FileSystem, noop } from '@browserless.io/browserless';
 import { rejects } from 'node:assert/strict';
-import { readFile, unlink } from 'fs/promises';
+import { readFile, unlink, writeFile } from 'fs/promises';
 import { expect } from 'chai';
 
 const filePath = '/tmp/_browserless_test_fs_';
@@ -36,10 +36,42 @@ describe('File-System', () => {
 
     await f.append(filePath, mySecretContents, true);
 
-    expect(await f.read(filePath, true)).to.eql([mySecretContents]);
+    expect(await new FileSystem(config).read(filePath, true)).to.eql([
+      mySecretContents,
+    ]);
     const rawText = (await readFile(filePath)).toString();
 
-    expect(rawText.toString()).to.not.include(mySecretContents);
+    expect(rawText).to.match(/^v1\./);
+    expect(rawText).to.not.include(mySecretContents);
+  });
+
+  it('reads an existing file and preserves its entries on append', async () => {
+    const config = new Config();
+    config.setToken('test-original-persistence-token');
+    // A file written by the previous format with the synthetic token above.
+    await writeFile(
+      filePath,
+      '71da1e5bb742ae943cf3e1fbf1076ea5.31323334353637383930616263646566',
+    );
+    const writer = new FileSystem(config);
+    expect(await writer.read(filePath, true)).to.eql(['saved café']);
+
+    await writer.append(filePath, 'new 🐎', true);
+
+    expect(await readFile(filePath, 'utf8')).to.match(/^v1\./);
+    expect(await new FileSystem(config).read(filePath, true)).to.eql([
+      'saved café',
+      'new 🐎',
+    ]);
+  });
+
+  it('requires the original token to read a new encrypted file', async () => {
+    const config = new Config();
+    config.setToken('test-original-persistence-token');
+    await new FileSystem(config).append(filePath, 'saved', true);
+
+    config.setToken('unrelated-test-token');
+    await rejects(new FileSystem(config).read(filePath, true));
   });
 
   it('keeps existing encrypted files readable after a token change', async () => {

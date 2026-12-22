@@ -1063,23 +1063,78 @@ export const parseStringParam = (
   return value;
 };
 
+const encryptionVersion = 'v1';
+const authenticatedEncryption = 'aes-256-gcm';
+const authTagLength = 16;
+const fileKey = (secret: Buffer, salt: Buffer) =>
+  crypto.scryptSync(secret, salt, 32, { N: 16384, r: 8, p: 1 });
+
 export const encrypt = (text: string, secret: Buffer) => {
-  const iv = crypto.randomBytes(16);
-  const cipher = crypto.createCipheriv(encryptionAlgo, secret, iv);
-  const encrypted = cipher.update(text, 'utf8', 'hex');
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv(
+    authenticatedEncryption,
+    fileKey(secret, salt),
+    iv,
+    { authTagLength },
+  );
 
   return [
-    encrypted + cipher.final('hex'),
-    Buffer.from(iv).toString('hex'),
+    encryptionVersion,
+    salt.toString('hex'),
+    iv.toString('hex'),
+    cipher.update(text, 'utf8', 'hex') + cipher.final('hex'),
+    cipher.getAuthTag().toString('hex'),
   ].join(encryptionSep);
 };
 
-export const decrypt = (encryptedText: string, secret: Buffer) => {
-  const [encrypted, iv] = encryptedText.toString().split(encryptionSep);
-  if (!iv) throw new ServerError('Bad or invalid encrypted format');
+export const decrypt = (
+  encryptedText: string,
+  secret: Buffer | null,
+  legacySecret: Buffer | null = secret,
+) => {
+  const parts = encryptedText.split(encryptionSep);
+  if (parts[0] === encryptionVersion) {
+    const [, salt, iv, encrypted, tag] = parts;
+    if (
+      parts.length !== 5 ||
+      salt.length !== 32 ||
+      iv.length !== 24 ||
+      tag.length !== authTagLength * 2 ||
+      encrypted.length % 2 !== 0 ||
+      parts.slice(1).some((part) => /[^0-9a-f]/i.test(part))
+    ) {
+      throw new ServerError('Bad or invalid encrypted format');
+    }
+    if (!secret)
+      throw new ServerError('Encrypted reads require a private token or key');
+    const decipher = crypto.createDecipheriv(
+      authenticatedEncryption,
+      fileKey(secret, Buffer.from(salt, 'hex')),
+      Buffer.from(iv, 'hex'),
+      { authTagLength },
+    );
+    decipher.setAuthTag(Buffer.from(tag, 'hex'));
+    return Buffer.concat([
+      decipher.update(encrypted, 'hex'),
+      decipher.final(),
+    ]).toString('utf8');
+  }
+
+  const [encrypted, iv] = parts;
+  if (
+    !legacySecret ||
+    parts.length !== 2 ||
+    iv.length !== 32 ||
+    !encrypted.length ||
+    encrypted.length % 32 !== 0 ||
+    parts.some((part) => /[^0-9a-f]/i.test(part))
+  ) {
+    throw new ServerError('Bad or invalid encrypted format');
+  }
   const decipher = crypto.createDecipheriv(
     encryptionAlgo,
-    secret,
+    legacySecret,
     Buffer.from(iv, 'hex'),
   );
   return decipher.update(encrypted, 'hex', 'utf8') + decipher.final('utf8');
