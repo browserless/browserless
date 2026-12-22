@@ -172,6 +172,19 @@ export class BrowserManager {
     );
   }
 
+  /**
+   * Selects the HTTP address a function or download page uses to reach this
+   * server. Null keeps the server's own address.
+   */
+  public async getFunctionServerAddress(
+    _req: Request,
+    _browser: BrowserInstance,
+  ): Promise<string | null> {
+    void _req;
+    void _browser;
+    return null;
+  }
+
   /** Selects the credential used by a function or download page to connect. */
   public async getFunctionConnectToken(
     req: Request,

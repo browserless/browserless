@@ -93,7 +93,12 @@ export default class ChromiumDownloadPostRoute extends BrowserHTTPRoute {
     browser: BrowserInstance,
   ): Promise<void> {
     const config = this.config();
-    const connectToken = await this.browserManager().getFunctionConnectToken(
+    const browserManager = this.browserManager();
+    const connectToken = await browserManager.getFunctionConnectToken(
+      req,
+      browser,
+    );
+    const serverAddress = await browserManager.getFunctionServerAddress(
       req,
       browser,
     );
@@ -221,7 +226,7 @@ export default class ChromiumDownloadPostRoute extends BrowserHTTPRoute {
     const handler = functionHandler(
       config,
       logger,
-      { connectToken },
+      { connectToken, serverAddress },
       { beforeRun: watchDownloads },
     );
     let functionReturnedAt = 0;

@@ -64,8 +64,10 @@ export default class ChromiumFunctionPostRoute extends BrowserHTTPRoute {
   ): Promise<void> {
     const config = this.config();
     const timeout = req.parsed.searchParams.get('timeout');
+    const browserManager = this.browserManager();
     const handler = functionHandler(config, logger, {
-      connectToken: await this.browserManager().getFunctionConnectToken(
+      connectToken: await browserManager.getFunctionConnectToken(req, browser),
+      serverAddress: await browserManager.getFunctionServerAddress(
         req,
         browser,
       ),
