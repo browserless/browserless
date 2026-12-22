@@ -15,6 +15,8 @@ describe('Config', () => {
       process.env.STATIC = staticDir;
       delete process.env.ENABLE_DEBUGGER;
       expect(await new Config().hasDebugger()).to.equal(false);
+      process.env.ENABLE_DEBUGGER = '';
+      expect(await new Config().hasDebugger()).to.equal(false);
       process.env.ENABLE_DEBUGGER = 'true';
       expect(await new Config().hasDebugger()).to.equal(true);
       process.env.ENABLE_DEBUGGER = 'false';

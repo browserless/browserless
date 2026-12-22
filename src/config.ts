@@ -323,7 +323,7 @@ export class Config extends EventEmitter {
   // Sorted ascending by minor version: [minor, version string, executable path]
   protected installedBinaries: Map<string, Array<[number, string, string]>> =
     new Map();
-  protected enableDebugger = !!parseEnvVars(false, 'ENABLE_DEBUGGER');
+  protected enableDebugger = process.env.ENABLE_DEBUGGER === 'true';
 
   public getRoutes(): string {
     return this.routes;
