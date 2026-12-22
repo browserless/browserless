@@ -67,7 +67,7 @@
     "gradient-string": "^3.0.0",
     "graphql": "17.1.0",
     "http-proxy": "^1.18.1",
-    "lighthouse": "^13.9.0",
+    "lighthouse": "^13.9.1",
     "micromatch": "^4.0.8",
     "playwright-1.62": "npm:playwright-core@1.62.1",
     "playwright-1.63": "npm:playwright-core@1.63.0",
@@ -78,10 +78,10 @@
     "queue": "^7.0.0",
     "re2js": "2.11.0",
     "rxjs": "^7.8.2",
-    "systeminformation": "^6.0.3",
+    "systeminformation": "^6.0.4",
     "tar-fs": "^3.1.4",
     "turndown": "^7.2.4",
-    "ws": "^8.23.3"
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/chai": "^5.2.3",
