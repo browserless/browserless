@@ -41,4 +41,5 @@ RUN chown -R blessuser:blessuser $APP_DIR
 
 USER blessuser
 
+ENV BROWSERLESS_IMAGE=chromium
 CMD ["./scripts/start.sh"]
