@@ -76,6 +76,20 @@ describe('function handler', () => {
     );
   });
 
+  it('uses a secure WebSocket for an HTTPS override', async () => {
+    const { browserWSEndpoint, gotoURL } = await runHandler({
+      connectToken: 'secret',
+      serverAddress: 'https://browserless.example:8443',
+    });
+
+    expect(gotoURL).to.equal(
+      'https://browserless.example:8443/function/index.html',
+    );
+    expect(browserWSEndpoint).to.equal(
+      'wss://browserless.example:8443/function/connect/abc123/?token=secret',
+    );
+  });
+
   it('keeps the server address when the override is null', async () => {
     const config = new Config();
     const { gotoURL } = await runHandler({
