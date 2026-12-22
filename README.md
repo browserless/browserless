@@ -179,14 +179,21 @@ it for agent sessions. Then send `goto` and `snapshot` (Node.js 22 or later):
 const ws = new WebSocket(
   'ws://127.0.0.1:3940/chromium/agent?token=local-token',
 );
-await new Promise((resolve) => (ws.onopen = resolve));
+await new Promise((resolve, reject) => {
+  ws.onopen = resolve;
+  ws.onerror = () => reject(new Error('Could not connect to Browserless'));
+});
 
 // Commands run one at a time, so the next message answers the last command.
 const send = (id, method, params = {}) =>
   new Promise((resolve, reject) => {
+    const onClose = ({ code, reason }) =>
+      reject(new Error(`Connection closed: ${code} ${reason}`));
+    ws.addEventListener('close', onClose, { once: true });
     ws.addEventListener(
       'message',
       ({ data }) => {
+        ws.removeEventListener('close', onClose);
         const { result, error } = JSON.parse(data);
         error
           ? reject(new Error(`${error.code}: ${error.message}`))
@@ -204,7 +211,9 @@ ws.close();
 ```
 
 Each message is `{ id, method, params }`, and each reply is `{ id, result }` or
-`{ id, error: { code, message, retryable } }`.
+`{ id, error: { code, message, retryable } }`. A message that isn't valid JSON,
+or has no `id` or `method`, gets `{ id, error: { message } }` with no `code` or
+`retryable`, and `id` is `null` when it can't be read.
 `GET /chromium/agent/capabilities?token=local-token` reports what the endpoint
 supports without starting a browser.
 
