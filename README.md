@@ -101,7 +101,7 @@ Visit http://localhost:3000/docs
 import puppeteer from 'puppeteer-core';
 
 const browser = await puppeteer.connect({
-  browserWSEndpoint: `ws://localhost:3000?token=${process.env.TOKEN}`,
+  browserWSEndpoint: `ws://localhost:3000?token=${encodeURIComponent(process.env.TOKEN)}`,
 });
 
 const page = await browser.newPage();
@@ -119,7 +119,7 @@ await browser.close();
 import pw from 'playwright-core';
 
 const browser = await pw.chromium.connect(
-  `ws://localhost:3000/chromium/playwright?token=${process.env.TOKEN}`,
+  `ws://localhost:3000/chromium/playwright?token=${encodeURIComponent(process.env.TOKEN)}`,
 );
 
 const page = await browser.newPage();

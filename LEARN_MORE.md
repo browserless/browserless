@@ -50,7 +50,7 @@ const browser = await puppeteer.launch();
 
 ```js
 const browser = await puppeteer.connect({
-  browserWSEndpoint: `ws://localhost:3000?token=${process.env.TOKEN}`,
+  browserWSEndpoint: `ws://localhost:3000?token=${encodeURIComponent(process.env.TOKEN)}`,
 });
 ```
 
@@ -76,7 +76,7 @@ docker run -p 127.0.0.1:3000:3000 -e TOKEN ghcr.io/browserless/firefox
 import pw from 'playwright-core';
 
 const browser = await pw.firefox.connect(
-  `ws://localhost:3000/firefox/playwright?token=${process.env.TOKEN}`,
+  `ws://localhost:3000/firefox/playwright?token=${encodeURIComponent(process.env.TOKEN)}`,
 );
 ```
 
