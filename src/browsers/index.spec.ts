@@ -152,14 +152,32 @@ describe('BrowserManager Chromium request launch arguments', () => {
         .stub(Browser.prototype, 'launch')
         .rejects(new Error('unexpected launch'));
       sandbox.stub(Browser.prototype, 'close').resolves();
-      const json = JSON.stringify({ args: ['--renderer-cmd-prefix'] });
+      const flags = [
+        '--browser-subprocess-path',
+        '--gpu-launcher',
+        '--renderer-cmd-prefix',
+        '--utility-cmd-prefix',
+        '--zygote-cmd-prefix',
+      ];
+      const jsonCases = flags.map((arg) => JSON.stringify({ args: [arg] }));
       const encoded = Buffer.from(
         JSON.stringify({ args: ['-renderer-cmd-prefix='] }),
       ).toString('base64');
 
-      for (const input of [json, encoded, '{"args":[123]}']) {
+      for (const input of [...jsonCases, encoded, '{"args":[123]}']) {
         const error = await requestLaunch(Browser, input).catch(
           (err: unknown) => err,
+        );
+        expect(error).to.be.instanceOf(BadRequest);
+      }
+      for (const arg of [
+        '\u0085--renderer-cmd-prefix',
+        '--renderer-cmd-prefix\u0085',
+      ]) {
+        const error = await withPlatform('win32', () =>
+          requestLaunch(Browser, JSON.stringify({ args: [arg] })).catch(
+            (err: unknown) => err,
+          ),
         );
         expect(error).to.be.instanceOf(BadRequest);
       }

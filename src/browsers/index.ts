@@ -1137,8 +1137,10 @@ export class BrowserManager {
       }
       for (const arg of requestArgs) {
         // Chromium also trims U+0085 on Windows; String#trim does not.
+        // Linear-time: no regex over attacker-sized whitespace runs.
         const flag = arg
-          .replace(/^[\s\u0085]+|[\s\u0085]+$/g, '')
+          .replaceAll('\u0085', ' ')
+          .trim()
           .split('=', 1)[0]
           .replace(/^-(?!-)/, '--');
         const switchName =
