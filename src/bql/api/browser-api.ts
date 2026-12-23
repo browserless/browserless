@@ -295,6 +295,13 @@ const bounded = async <T>(
   );
 };
 
+// BrowserQL alternatives for names that can also be custom DOM events.
+const BROWSERQL_EVENT_HINTS = new Map([
+  ['console', 'use the console subscription to receive console messages'],
+  ['request', 'use waitForRequest to wait for a network request'],
+  ['response', 'use waitForResponse to wait for a network response'],
+]);
+
 /** Raw CDP primitives. Subclasses add policy through the protected hooks. */
 export class BQLBrowserAPI {
   public mainCDP!: Connection;
@@ -3162,17 +3169,25 @@ export class BQLBrowserAPI {
     cdp?: Connection;
   }) {
     const start = Date.now();
-    await this.evaluateInternal({
-      cdp,
-      timeout,
-      content: `new Promise((resolve,reject) => {
+    try {
+      await this.evaluateInternal({
+        cdp,
+        timeout,
+        content: `new Promise((resolve,reject) => {
       const name = ${JSON.stringify(event)}; if (globalThis.__bqlWatchedEvents?.[name] === true) return resolve(true);
       let timer; const cleanup = () => { clearTimeout(timer); document.removeEventListener(name,done); window.removeEventListener(name,done); };
       const done = () => { cleanup(); resolve(true); };
       document.addEventListener(name,done,{once:true}); window.addEventListener(name,done,{once:true});
       if (${timeout}) timer = setTimeout(() => { cleanup(); reject(new Error('waitForEvent: Waiting failed, timed out after ${timeout}ms for event ' + name)); },${timeout});
     })`,
-    });
+      });
+    } catch (error) {
+      const hint = BROWSERQL_EVENT_HINTS.get(event);
+      if (hint && error instanceof Error && /timed out/i.test(error.message)) {
+        error.message += ` (waitForEvent only hears DOM events dispatched on the page's document or window. If you meant a BrowserQL event, ${hint}.)`;
+      }
+      throw error;
+    }
     return { time: Date.now() - start };
   }
   public waitForTimeout({ time }: { time: number }) {

@@ -515,6 +515,22 @@ describe('raw CDP browser primitives', () => {
       content: "window.dispatchEvent(new Event('fixture'))",
     });
     await api.waitForEvent({ event: 'fixture' });
+    await assert.rejects(
+      api.waitForEvent({ event: 'request', timeout: 50 }),
+      /timed out[\s\S]*use waitForRequest/,
+    );
+    await assert.rejects(
+      api.waitForEvent({ event: 'app:never', timeout: 50 }),
+      (error) =>
+        error instanceof Error &&
+        /timed out/i.test(error.message) &&
+        !error.message.includes('is not one'),
+    );
+    await api.watchEvent({ event: 'request' });
+    await api.evaluate({
+      content: "window.dispatchEvent(new Event('request'))",
+    });
+    await api.waitForEvent({ event: 'request', timeout: 100 });
     for (const event of ['constructor', '__proto__']) {
       await api.watchEvent({ event });
       await api.watchEvent({ event });
