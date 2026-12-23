@@ -488,16 +488,14 @@ export class AgentAPI<C extends Context = Context> {
     const msg = parseEnvelope(data, this.client);
     if (!msg) return;
     if (!this.isKnownMethod(msg.method)) {
-      this.client.send(
-        JSON.stringify({
-          id: msg.id,
-          error: {
-            code: AgentErrorCode.UNKNOWN_METHOD,
-            message: `Unknown method: ${msg.method}${this.unknownMethodHint()}`,
-            retryable: false,
-          },
-        }),
-      );
+      this.send({
+        id: msg.id,
+        error: {
+          code: AgentErrorCode.UNKNOWN_METHOD,
+          message: `Unknown method: ${msg.method}${this.unknownMethodHint()}`,
+          retryable: false,
+        },
+      });
       return;
     }
     if (!this.ossLimits) {
