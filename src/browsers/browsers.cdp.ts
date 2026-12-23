@@ -330,6 +330,7 @@ export class ChromiumCDP extends EventEmitter {
           url: string,
           direction: 'request' | 'response',
           isNavigation: boolean,
+          peerIP?: () => string | undefined,
         ): void => {
           // Read config per call (it can change at runtime) but skip the
           // normalize/match work entirely in the common case where nothing is
@@ -348,6 +349,7 @@ export class ChromiumCDP extends EventEmitter {
             patterns,
             ranges,
             this.config.getSelfNavigationHosts(),
+            ranges && isNavigation ? peerIP?.() : undefined,
           );
           if (!blocked) {
             return;
@@ -376,6 +378,7 @@ export class ChromiumCDP extends EventEmitter {
             response.url(),
             'response',
             response.request().isNavigationRequest(),
+            () => response.remoteAddress().ip,
           );
         });
 

@@ -3,6 +3,8 @@ import {
   findBlockedUrlInMessage,
   normalizeUrlForBlocklist,
 } from './utils.js';
+import dns from 'node:dns/promises';
+import { isIP } from 'node:net';
 
 /**
  * Describes the network destinations the browser is not allowed to navigate to
@@ -74,6 +76,7 @@ export const isBlockedNavigationUrl = (
   rawUrl: string,
   ranges: NetworkRangeSet | null,
   allowedHosts?: readonly string[],
+  peerIP?: string,
 ): boolean => {
   if (!ranges) return false;
   const normalized = normalizeUrlForBlocklist(rawUrl);
@@ -83,7 +86,10 @@ export const isBlockedNavigationUrl = (
   try {
     const { host, hostname } = new URL(normalized);
     if (allowedHosts?.includes(host)) return false;
-    return isBlockedNavigationHost(hostname, ranges);
+    return (
+      isBlockedNavigationHost(hostname, ranges) ||
+      (!!peerIP && isBlockedNavigationIP(peerIP, ranges))
+    );
   } catch {
     return true;
   }
@@ -123,9 +129,45 @@ export const findBlockedNavigationUrl = (
   patterns: string[],
   ranges: NetworkRangeSet | null,
   allowedHosts?: readonly string[],
+  peerIP?: string,
 ): string | null =>
   findBlockedUrlInMessage({ url }, patterns) ??
-  (isBlockedNavigationUrl(url, ranges, allowedHosts) ? url : null);
+  (isBlockedNavigationUrl(url, ranges, allowedHosts, peerIP) ? url : null);
+
+/** Checks the system resolver's answers before handing a URL to the browser. */
+export const findBlockedResolvedNavigationUrl = async (
+  url: string,
+  patterns: string[],
+  ranges: NetworkRangeSet | null,
+  allowedHosts?: readonly string[],
+): Promise<string | null> => {
+  const blocked = findBlockedNavigationUrl(url, patterns, ranges, allowedHosts);
+  if (
+    blocked ||
+    !ranges ||
+    !(ranges.ipv4Prefixes.length || ranges.ipv6Prefixes.length)
+  ) {
+    return blocked;
+  }
+
+  const { protocol, host, hostname } = new URL(normalizeUrlForBlocklist(url));
+  if (
+    !['http:', 'https:', 'ws:', 'wss:', 'ftp:'].includes(protocol) ||
+    !hostname ||
+    hostname.startsWith('[') ||
+    isIP(hostname) ||
+    allowedHosts?.includes(host)
+  ) {
+    return null;
+  }
+
+  // The browser may use a different resolver. Leave DNS errors to its normal
+  // navigation path and enforce the address policy on reported peers as well.
+  const addresses = await dns.lookup(hostname, { all: true }).catch(() => []);
+  return addresses.some(({ address }) => isBlockedNavigationIP(address, ranges))
+    ? url
+    : null;
+};
 
 /**
  * Whether a wire-protocol method initiates a navigation, across the CDP and
@@ -183,6 +225,24 @@ export const assertNavigationAllowed = (
 ): void => {
   if (!url) return;
   const blocked = findBlockedNavigationUrl(url, patterns, ranges, allowedHosts);
+  if (blocked) {
+    throw new Forbidden(`Navigation to "${blocked}" is not allowed`);
+  }
+};
+
+export const assertResolvedNavigationAllowed = async (
+  url: string | undefined,
+  patterns: string[],
+  ranges: NetworkRangeSet | null,
+  allowedHosts?: readonly string[],
+): Promise<void> => {
+  if (!url) return;
+  const blocked = await findBlockedResolvedNavigationUrl(
+    url,
+    patterns,
+    ranges,
+    allowedHosts,
+  );
   if (blocked) {
     throw new Forbidden(`Navigation to "${blocked}" is not allowed`);
   }
