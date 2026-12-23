@@ -402,6 +402,7 @@ describe('Chromium agent WebSocket', function () {
       );
     } finally {
       client.terminate();
+      await app.getLifecycle().whenIdle();
     }
   });
 
