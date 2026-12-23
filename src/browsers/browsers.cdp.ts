@@ -114,6 +114,7 @@ export class ChromiumCDP extends EventEmitter {
   protected proxy = httpProxy.createProxyServer();
   protected executablePath = playwright.chromium.executablePath();
   protected keepUntilMS = 0;
+  private hasLaunchProxy = false;
   private readonly handleTargetCreated = (target: Target) =>
     this.onTargetCreated(target);
   private readonly handleDisconnected = () => {
@@ -349,7 +350,11 @@ export class ChromiumCDP extends EventEmitter {
             patterns,
             ranges,
             this.config.getSelfNavigationHosts(),
-            ranges && isNavigation ? peerIP?.() : undefined,
+            // A proxied response can report the forwarder's address instead
+            // of the origin. Keep the URL checks even when skipping the peer.
+            ranges && isNavigation && !this.hasLaunchProxy
+              ? peerIP?.()
+              : undefined,
           );
           if (!blocked) {
             return;
@@ -522,6 +527,9 @@ export class ChromiumCDP extends EventEmitter {
     }
 
     finalOptions.args = applySandboxPolicy(finalOptions.args, sandbox);
+    this.hasLaunchProxy = finalOptions.args.some((arg) =>
+      /^--(?:proxy-server|proxy-pac-url|proxy-auto-detect)(?:=|$)/.test(arg),
+    );
     // Puppeteer can also add --no-sandbox via its environment configuration.
     if (sandbox && options.ignoreDefaultArgs !== true) {
       finalOptions.ignoreDefaultArgs = [

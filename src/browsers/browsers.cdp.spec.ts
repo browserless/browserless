@@ -1670,7 +1670,7 @@ describe('ChromiumCDP blocked-URL guard', function () {
     // The local fixtures stand in for permitted endpoints in these auth cases.
     class AuthFixtureConfig extends GuardedConfig {
       public override getSelfNavigationHosts(): string[] {
-        return [...super.getSelfNavigationHosts(), 'auth.test', 'proxied.test'];
+        return [...super.getSelfNavigationHosts(), 'auth.test'];
       }
     }
 
@@ -1715,15 +1715,8 @@ describe('ChromiumCDP blocked-URL guard', function () {
 
     // The reported case: `/chrome?--proxy-server=…` with no credentials in the
     // flag, so the 407 has to reach the client's authenticate() too.
-    it('answers a proxy (407) challenge', async () => {
-      await launchGuarded(
-        [
-          `--proxy-server=127.0.0.1:${proxyPort}`,
-          // Chromium exempts loopback from proxying unless told otherwise.
-          '--proxy-bypass-list=<-loopback>',
-        ],
-        new AuthFixtureConfig(),
-      );
+    it('answers a proxy (407) challenge and stays open through a proxy in a blocked range', async () => {
+      await launchGuarded([`--proxy-server=127.0.0.1:${proxyPort}`]);
       const client = await connectClient();
       const page = await client.newPage();
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -1738,6 +1731,14 @@ describe('ChromiumCDP blocked-URL guard', function () {
         proxyChallenges,
         'the proxy must have issued a challenge',
       ).to.be.greaterThan(0);
+      expect(response?.remoteAddress()).to.deep.equal({
+        ip: '127.0.0.1',
+        port: proxyPort,
+      });
+      expect(await page.evaluate(() => document.body.textContent)).to.equal(
+        'authed',
+      );
+      expect(browser!.isRunning()).to.be.true;
       await client.disconnect();
     });
   });
