@@ -451,6 +451,12 @@ describe('computerAction', () => {
 
   it('converts Gemini grid positions and skips every action after an unsupported one', async () => {
     const { host, commands } = fixture();
+    const run = host.run;
+    host.run = (method, params) => {
+      if (method === 'waitForFunction')
+        throw new Error('Execution context was destroyed');
+      return run(method, params);
+    };
     const result = await runComputerCalls(host, {
       tool: 'computer_use',
       calls: [

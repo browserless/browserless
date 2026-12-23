@@ -512,6 +512,16 @@ describe('Chromium agent WebSocket', function () {
       });
     }
 
+    it('keeps the active tab when a background tab was opened between turns', async () => {
+      const call = makeCall(client);
+      const url = `${fixtureUrl}/computer`;
+      await call('goto', { url });
+      const turn = { tool: 'computer', calls: [] };
+      assert.equal((await call('computerAction', turn)).url, url);
+      await call('createTab', { url: `${fixtureUrl}/editor`, activate: false });
+      assert.equal((await call('computerAction', turn)).url, url);
+    });
+
     it('follows a popup and returns to the original tab on close, then tracks a download', async () => {
       const call = makeCall(client);
       await call('goto', { url: `${fixtureUrl}/computer` });

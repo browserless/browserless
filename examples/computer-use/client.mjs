@@ -34,6 +34,10 @@ export async function runExample(
   );
   const send = (method, params) =>
     new Promise((resolve, reject) => {
+      if (socket.readyState !== WebSocket.OPEN) {
+        reject(new Error('Browser connection closed'));
+        return;
+      }
       pending = { id: ++id, resolve, reject };
       socket.send(JSON.stringify({ id, method, params }));
     });

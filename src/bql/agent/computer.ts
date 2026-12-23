@@ -554,9 +554,8 @@ export async function runComputerCalls(
       fn: 'document.readyState !== "loading"',
       timeout: 3000,
     });
-  } catch (error) {
-    if (!(error instanceof Error) || !/timeout/i.test(error.message))
-      throw error;
+  } catch {
+    // Settling is best effort. Refresh the target before capturing the result.
   }
   await host.followTab();
   const finalImage = claude ? undefined : await capture(host, tool);

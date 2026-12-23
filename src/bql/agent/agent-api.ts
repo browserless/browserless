@@ -552,7 +552,9 @@ export class AgentAPI<C extends Context = Context> {
       const current = this.session.currentTargetId;
       const ids = new Set(tabs.map(({ id }) => id));
       const newest =
-        this.knownTabs && tabs.find(({ id }) => !this.knownTabs!.has(id));
+        !start && this.knownTabs
+          ? tabs.find(({ id }) => !this.knownTabs!.has(id))
+          : undefined;
       const next =
         newest?.id ??
         (current && ids.has(current)
