@@ -1123,7 +1123,7 @@ export class BrowserManager {
 
     const requestArgs = parsedLaunchOptions?.args;
     if (
-      requestArgs !== undefined &&
+      requestArgs != null &&
       (Browser === ChromiumCDP ||
         Browser.prototype instanceof ChromiumCDP ||
         Browser === ChromiumPlaywright ||
