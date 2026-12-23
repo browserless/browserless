@@ -60,11 +60,11 @@ extend type Mutation {
     timeout: Float
   ): WaitForFunction
   """
-  Wait for a named page event.
+  Wait for a named DOM event dispatched on the page's document or window, such as load or a custom event. Network traffic and console output are not DOM events: use waitForRequest, waitForResponse or the console subscription.
   """
   waitForEvent(event: String!, timeout: Float): WaitForEvent
   """
-  Begin capturing a named page event for waitForEvent.
+  Begin capturing a named DOM event on the page's document or window, so a later waitForEvent returns immediately if it already fired.
   """
   watchEvent(event: String!): WaitForEvent
 }

@@ -1084,6 +1084,44 @@ test('a response snapshot waits for its initial regex scan', async () => {
   }
 });
 
+for (const [event, message, hint] of [
+  ['console', 'evaluate timed out after 50ms', 'use the console subscription'],
+  [
+    'request',
+    'waitForEvent: Waiting failed, timed out after 50ms for event request',
+    'use waitForRequest',
+  ],
+  ['response', 'evaluate timed out after 50ms', 'use waitForResponse'],
+  ['Console', 'evaluate timed out after 50ms'],
+  ['app:ready', 'evaluate timed out after 50ms'],
+  ['constructor', 'evaluate timed out after 50ms'],
+  ['request', 'Target closed'],
+] as const) {
+  test(`waitForEvent preserves the error for ${event}: ${message}`, async () => {
+    const api = new API();
+    const original = new Error(message);
+    api.client.handler = () => {
+      throw original;
+    };
+    await assert.rejects(api.waitForEvent({ event, timeout: 50 }), (error) => {
+      assert.equal(error, original);
+      if (hint) {
+        assert.ok(original.message.startsWith(message));
+        assert.ok(original.message.includes(`"${event}" is not one: ${hint}`));
+      } else {
+        assert.equal(original.message, message);
+      }
+      return true;
+    });
+  });
+}
+
+test('waitForEvent allows a DOM event named request', async () => {
+  const api = new API();
+  const { time } = await api.waitForEvent({ event: 'request', timeout: 50 });
+  assert.equal(typeof time, 'number');
+});
+
 test('duration arguments reject timer overflow rather than firing immediately', async () => {
   const api = new API();
   for (const run of [
