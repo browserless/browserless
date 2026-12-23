@@ -935,6 +935,7 @@ export class BQLBrowserAPI {
       listen(
         'Page.fileChooserOpened',
         ({ backendNodeId, mode }: Protocol.Page.FileChooserOpenedEvent) => {
+          if (cdp !== this.mainCDP) return;
           const multiple = mode === 'selectMultiple';
           this.fileChooser =
             backendNodeId === undefined

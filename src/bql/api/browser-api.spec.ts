@@ -105,6 +105,27 @@ test('file chooser notices report support without exposing the input id', async 
   assert.equal(api.takeFileChooser(), undefined);
 });
 
+test('a background picker does not replace or obscure the active picker', async () => {
+  const api = new API(new CDP(), true);
+  const background = new CDP('background');
+  api.mainCDP = background as unknown as typeof api.mainCDP;
+  await api.setup();
+  api.mainCDP = api.client as unknown as typeof api.mainCDP;
+  await api.setup();
+  api.client.emit('Page.fileChooserOpened', {
+    backendNodeId: 123,
+    mode: 'selectMultiple',
+  });
+  background.emit('Page.fileChooserOpened', {
+    backendNodeId: 456,
+    mode: 'selectSingle',
+  });
+  assert.equal(api.takeFileChooser()?.backendNodeId, 123);
+  assert.deepEqual(api.takeNotices(), {
+    fileChoosers: [{ multiple: true, supported: true }],
+  });
+});
+
 test('subclass JavaScript policy follows the core execution setting', async () => {
   class PolicyAPI extends API {
     scriptsAllowed() {
