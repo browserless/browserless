@@ -273,8 +273,19 @@ const duration = (ms: number): number => {
     throw new BadRequest('Duration must be between 0 and 2147483647ms');
   return ms;
 };
-const pause = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, duration(ms)));
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, duration(ms));
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    signal?.addEventListener('abort', abort, { once: true });
+  });
 const bounded = async <T>(
   promise: Promise<T>,
   timeout: number,
@@ -396,6 +407,8 @@ export class BQLBrowserAPI {
     },
   };
   private keyboard?: CdpKeyboard;
+  private readonly pressedKeyCodes = new Set<string>();
+  private readonly keyboardLifetime = new AbortController();
   private timeout = 30_000;
   private closed = false;
   private handlers: RequestHandler[] = [];
@@ -1714,11 +1727,40 @@ export class BQLBrowserAPI {
         'repeat and duration must be used with action press',
       );
 
-    const keyboard = (this.keyboard ??= new CdpKeyboard(this.mainCDP as never));
-    keyboard.updateClient(this.mainCDP as never);
+    const { signal } = this.keyboardLifetime;
+    signal.throwIfAborted();
+    const cdp = this.mainCDP;
+    const keyboard = (this.keyboard ??= new CdpKeyboard(cdp as never));
+    const code = (key: string) => _keyDefinitions[key as KeyInput].code ?? '';
+    keyboard.updateClient({
+      send: (
+        method: 'Input.dispatchKeyEvent',
+        params: Protocol.Input.DispatchKeyEventRequest,
+      ) => {
+        // Puppeteer clears a modifier on either side's key-up. Keep it
+        // active in both the event and its keyboard state if a side remains down.
+        if (params.type === 'keyUp') {
+          for (const [index, modifier] of [
+            'Alt',
+            'Control',
+            'Meta',
+            'Shift',
+          ].entries()) {
+            if (
+              this.pressedKeyCodes.has(`${modifier}Left`) ||
+              this.pressedKeyCodes.has(`${modifier}Right`)
+            )
+              keyboard._modifiers |= 1 << index;
+          }
+          params.modifiers = keyboard._modifiers;
+        }
+        return cdp.send(method, params);
+      },
+    } as never);
     const release = async (held: string[], failure?: { error: unknown }) => {
       for (const key of [...held].reverse()) {
         try {
+          this.pressedKeyCodes.delete(code(key));
           await keyboard.up(key as KeyInput);
         } catch (error) {
           failure ??= { error };
@@ -1735,10 +1777,15 @@ export class BQLBrowserAPI {
           let failure: { error: unknown } | undefined;
           try {
             for (const key of keys) {
+              signal.throwIfAborted();
+              const physical = code(key);
+              if (action === 'press' && this.pressedKeyCodes.has(physical))
+                continue;
+              this.pressedKeyCodes.add(physical);
               held.push(key);
               await keyboard.down(key as KeyInput);
             }
-            if (hold) await pause(hold);
+            if (hold) await pause(hold, signal);
           } catch (error) {
             failure = { error };
           }
@@ -4071,6 +4118,7 @@ export class BQLBrowserAPI {
   public async close() {
     if (this.closed) return;
     this.closed = true;
+    this.keyboardLifetime.abort(new Error('Browser closed'));
     this.clearResponseMetadata();
     this.events.emit('close');
     try {

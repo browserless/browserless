@@ -1601,6 +1601,63 @@ test('tracks held modifiers across calls and dispatches to the active tab', asyn
   assert.equal(api.modifiers, 0);
 });
 
+test('preserves a held modifier through chords and release of its other side', async () => {
+  const api = new API();
+  await api.pressKey({ keys: 'ShiftLeft', action: 'down' });
+  await api.pressKey({ keys: ['Shift', 'a'] });
+  assert.equal(
+    api.client.calls.some(
+      ({ params }) => params.type === 'keyUp' && params.code === 'ShiftLeft',
+    ),
+    false,
+  );
+  await api.pressKey({ keys: 'ShiftRight', action: 'down' });
+  await api.pressKey({ keys: 'ShiftRight', action: 'up' });
+  assert.equal(api.client.calls.at(-1)?.params.modifiers, 8);
+  await api.pressKey({ keys: 'b' });
+  await api.pressKey({ keys: 'Shift', action: 'up' });
+  await api.pressKey({ keys: 'c' });
+  assert.deepEqual(
+    api.client.calls.flatMap(({ params }) =>
+      params.text ? [params.text] : [],
+    ),
+    ['A', 'B', 'c'],
+  );
+});
+
+test('closing the API cancels a timed key hold without starting another repeat', async () => {
+  const api = new API();
+  const clock = Sinon.useFakeTimers();
+  try {
+    const pressing = api.pressKey({
+      keys: 'Enter',
+      duration: 300000,
+      repeat: 2,
+    });
+    let settled = false;
+    void pressing.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await clock.tickAsync(1);
+    assert.equal(api.client.calls.length, 1);
+    await api.close();
+    await clock.tickAsync(1);
+    assert.equal(settled, true);
+    await assert.rejects(pressing, /closed/i);
+    assert.deepEqual(
+      api.client.calls.map(({ params }) => params.type),
+      ['keyDown', 'keyUp'],
+    );
+  } finally {
+    clock.restore();
+  }
+});
+
 test('accepts the maximum repeat and hold values', async () => {
   const api = new API();
   const clock = Sinon.useFakeTimers();
