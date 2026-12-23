@@ -23,6 +23,8 @@ export const input: Record<string, Resolver> = {
       selector: args.selector,
       value: args.value,
     }),
+  pressKey: async (_source, args, context) =>
+    (await context.getBrowser()).pressKey({ ...args, keys: args.keys }),
   scroll: async (_source, args, context) =>
     (await context.getBrowser()).scroll(args),
 };

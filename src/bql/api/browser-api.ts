@@ -9,6 +9,7 @@ import {
 import type {
   CDPSessionEvents,
   Connection,
+  KeyInput,
   PDFOptions,
   Protocol,
 } from 'puppeteer-core';
@@ -38,10 +39,12 @@ import {
   timeout as throwTimeout,
 } from 'rxjs';
 import { CDPSessionEvent } from 'puppeteer-core/internal/api/CDPSession.js';
+import { CdpKeyboard } from 'puppeteer-core/internal/cdp/Input.js';
 import { EventEmitter } from 'node:events';
 import { RE2JS } from 're2js';
 import { Script } from 'node:vm';
 import TurndownService from 'turndown';
+import { _keyDefinitions } from 'puppeteer-core/internal/common/USKeyboardLayout.js';
 
 const restoredLifecycleEvents = [
   'load',
@@ -322,6 +325,8 @@ export class BQLBrowserAPI {
       };
     },
   };
+  /** Modifier keys held down by the keyboard actions (CDP bit field). */
+  protected heldModifiers = 0;
   protected inputDriver = {
     move: async (cdp: Connection, x: number, y: number) => {
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
@@ -352,6 +357,7 @@ export class BQLBrowserAPI {
     },
     type: async (cdp: Connection, text: string, delay?: [number, number]) => {
       for (const character of text) {
+        const definition = _keyDefinitions[character as KeyInput];
         const special =
           character === '\n' || character === '\r'
             ? {
@@ -362,7 +368,12 @@ export class BQLBrowserAPI {
               }
             : character === '\t'
               ? { key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }
-              : { key: character, text: character };
+              : {
+                  key: character,
+                  text: character,
+                  code: definition?.code,
+                  windowsVirtualKeyCode: definition?.keyCode,
+                };
         await cdp.send('Input.dispatchKeyEvent', {
           type: 'keyDown',
           ...special,
@@ -384,6 +395,7 @@ export class BQLBrowserAPI {
       }
     },
   };
+  private keyboard?: CdpKeyboard;
   private timeout = 30_000;
   private closed = false;
   private handlers: RequestHandler[] = [];
@@ -1674,9 +1686,66 @@ export class BQLBrowserAPI {
     await this.inputDriver.move(cdp, x!, y!);
     return { cdp, selector: args.selector, x, y, time: Date.now() - start };
   }
+  public async pressKey(args: {
+    keys: string | string[];
+    action?: 'press' | 'down' | 'up';
+    repeat?: number;
+    duration?: number;
+  }): Promise<{ keys: string[]; time: number }> {
+    const start = Date.now();
+    const keys = [args.keys ?? []].flat();
+    const action = args.action ?? 'press';
+    const repeat = args.repeat ?? 1;
+    if (!keys.length) throw new BadRequest('keys is required');
+    for (const key of keys) {
+      if (typeof key !== 'string' || !Object.hasOwn(_keyDefinitions, key)) {
+        throw new BadRequest(`Unknown key: ${JSON.stringify(key)}`);
+      }
+    }
+    if (!['press', 'down', 'up'].includes(action))
+      throw new BadRequest('action must be one of: press, down, up');
+    if (!Number.isInteger(repeat) || repeat < 1 || repeat > 100)
+      throw new BadRequest('repeat must be a whole number from 1 to 100');
+    const hold = args.duration == null ? 0 : duration(args.duration);
+    if (hold > 300000)
+      throw new BadRequest('duration must be 300000ms or less');
+    if (action !== 'press' && (repeat > 1 || args.duration != null))
+      throw new BadRequest(
+        'repeat and duration must be used with action press',
+      );
+
+    const keyboard = (this.keyboard ??= new CdpKeyboard(this.mainCDP as never));
+    keyboard.updateClient(this.mainCDP as never);
+    const release = async (held: string[]) => {
+      for (const key of [...held].reverse()) await keyboard.up(key as KeyInput);
+    };
+    try {
+      if (action === 'up') {
+        await release(keys);
+      } else {
+        for (let i = 0; i < repeat; i++) {
+          const held: string[] = [];
+          try {
+            for (const key of keys) {
+              held.push(key);
+              await keyboard.down(key as KeyInput);
+            }
+            if (hold) await pause(hold);
+          } finally {
+            if (action === 'press') await release(held);
+          }
+        }
+      }
+    } finally {
+      this.heldModifiers = keyboard._modifiers;
+    }
+    return { keys, time: Date.now() - start };
+  }
   public async type(
-    args: ElementArgs & {
+    args: Partial<ElementArgs> & {
       text: string;
+      x?: number;
+      y?: number;
       delay?: [] | [number] | [number, number];
       interactable?: boolean;
     },
@@ -1691,10 +1760,13 @@ export class BQLBrowserAPI {
       delay.forEach(duration);
       delay.sort((a, b) => a - b);
     }
-    const result = await this.click({
-      ...args,
-      checkInteractable: args.interactable ?? true,
-    });
+    const result =
+      args.selector != null || args.x != null || args.y != null
+        ? await this.click({
+            ...args,
+            checkInteractable: args.interactable ?? true,
+          })
+        : { cdp: this.mainCDP };
     await this.inputDriver.type(result.cdp, args.text, delay);
     return { ...result, text: args.text, time: Date.now() - start };
   }

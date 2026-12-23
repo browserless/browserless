@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict';
 import { BrowserQL } from '@browserless.io/browserless';
+import { parse, validate } from 'graphql';
+
+describe('BQL keyboard schema', () => {
+  it('accepts a key combination and typing without a selector', () => {
+    const { schema } = new BrowserQL();
+    const query = parse(`mutation {
+      pressKey(keys: ["Control", "a"]) { keys time }
+      type(text: "x") { text }
+    }`);
+    assert.deepEqual(validate(schema, query), []);
+  });
+});
 
 describe('BQL module names', () => {
   for (const name of [
