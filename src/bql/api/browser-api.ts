@@ -295,8 +295,8 @@ const bounded = async <T>(
   );
 };
 
-// BrowserQL subscription events that callers mistake for DOM events.
-const NON_DOM_EVENT_HINTS = new Map([
+// BrowserQL alternatives for names that can also be custom DOM events.
+const BROWSERQL_EVENT_HINTS = new Map([
   ['console', 'use the console subscription to receive console messages'],
   ['request', 'use waitForRequest to wait for a network request'],
   ['response', 'use waitForResponse to wait for a network response'],
@@ -3182,9 +3182,9 @@ export class BQLBrowserAPI {
     })`,
       });
     } catch (error) {
-      const hint = NON_DOM_EVENT_HINTS.get(event);
+      const hint = BROWSERQL_EVENT_HINTS.get(event);
       if (hint && error instanceof Error && /timed out/i.test(error.message)) {
-        error.message += ` (waitForEvent only hears DOM events dispatched on the page's document or window, and "${event}" is not one: ${hint}.)`;
+        error.message += ` (waitForEvent only hears DOM events dispatched on the page's document or window. If you meant a BrowserQL event, ${hint}.)`;
       }
       throw error;
     }

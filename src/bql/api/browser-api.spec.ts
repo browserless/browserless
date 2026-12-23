@@ -1107,7 +1107,9 @@ for (const [event, message, hint] of [
       assert.equal(error, original);
       if (hint) {
         assert.ok(original.message.startsWith(message));
-        assert.ok(original.message.includes(`"${event}" is not one: ${hint}`));
+        assert.ok(
+          original.message.includes(`If you meant a BrowserQL event, ${hint}`),
+        );
       } else {
         assert.equal(original.message, message);
       }
