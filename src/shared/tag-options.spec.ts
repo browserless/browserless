@@ -53,20 +53,14 @@ describe('validateTagOptions', () => {
   it('rejects addStyleTag entries containing a path option', () => {
     const config = new Config();
     expect(() =>
-      validateTagOptions(
-        { addStyleTag: [{ path: '/etc/passwd' }] },
-        config,
-      ),
+      validateTagOptions({ addStyleTag: [{ path: '/etc/passwd' }] }, config),
     ).to.throw(BadRequest, '"path" option is not allowed in "addStyleTag".');
   });
 
   it('rejects addScriptTag entries containing a path option', () => {
     const config = new Config();
     expect(() =>
-      validateTagOptions(
-        { addScriptTag: [{ path: '/etc/passwd' }] },
-        config,
-      ),
+      validateTagOptions({ addScriptTag: [{ path: '/etc/passwd' }] }, config),
     ).to.throw(BadRequest, '"path" option is not allowed in "addScriptTag".');
   });
 
