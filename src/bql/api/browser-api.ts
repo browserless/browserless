@@ -653,6 +653,17 @@ export class BQLBrowserAPI {
     await Promise.all([navigate, waiting]);
   }
 
+  private notices: Record<string, unknown[]> = {};
+  /** Queue a page event for the agent's next reply, keeping the latest 20. */
+  protected notice(kind: string, detail: unknown): void {
+    this.notices[kind] = [...(this.notices[kind] ?? []), detail].slice(-20);
+  }
+  public takeNotices(): Record<string, unknown[]> {
+    const { notices } = this;
+    this.notices = {};
+    return notices;
+  }
+
   protected async setupTarget(cdp: Connection, kind: string): Promise<void> {
     if (this.clients.has(cdp)) return;
     this.clients.add(cdp);
@@ -907,6 +918,24 @@ export class BQLBrowserAPI {
         } satisfies ConsoleEvent);
       },
     );
+    listen(
+      'Page.javascriptDialogOpening',
+      (event: Protocol.Page.JavascriptDialogOpeningEvent) => {
+        const answer = this.dialogAnswer(cdp, event);
+        if (!answer) return;
+        this.notice('dialogs', {
+          type: event.type,
+          message: event.message.slice(0, 2_000),
+          url: event.url.slice(0, 2_000),
+          accepted: answer.accept,
+          ...(event.type === 'prompt' && {
+            defaultPrompt: event.defaultPrompt?.slice(0, 2_000) ?? '',
+          }),
+        });
+        // Someone else may have answered first; either way the page moves on.
+        void cdp.send('Page.handleJavaScriptDialog', answer).catch(() => {});
+      },
+    );
     await cdp.send('Page.enable');
     const { frameTree } = await cdp.send('Page.getFrameTree');
     if (frameTree) this.currentFrames.set(cdp, frameTree.frame);
@@ -918,6 +947,14 @@ export class BQLBrowserAPI {
     if (this.closed || !this.clients.has(cdp))
       throw new Error('Target setup cancelled');
     await this.onTargetAttached(cdp, kind);
+  }
+
+  protected dialogAnswer(
+    _cdp: Connection,
+    { type }: Protocol.Page.JavascriptDialogOpeningEvent,
+  ): { accept: boolean } | null {
+    void _cdp;
+    return { accept: type === 'alert' || type === 'beforeunload' };
   }
 
   private async applyTargetPreferences(cdp: Connection): Promise<void> {

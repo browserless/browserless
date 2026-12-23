@@ -27,6 +27,7 @@ const manifest: ResponseSchema = {
       primitives: ['getTabs', 'createTab', 'switchTab', 'closeTab'],
     },
     uploads: { available: true, primitives: ['uploadFile'] },
+    dialogs: { available: true, primitives: [] },
     downloads: { available: true, primitives: ['getDownloads'] },
   },
 };

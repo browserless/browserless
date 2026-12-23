@@ -1144,7 +1144,10 @@ export class AgentAPI<C extends Context = Context> {
   ): void | Promise<void> {
     if (this.client.readyState === WebSocket.OPEN) {
       if (method === 'getDownloads') this.assertCapture();
-      const frame = JSON.stringify(this.redact(payload, method));
+      const notices = this.context.startedBrowser?.()?.takeNotices?.();
+      const frame = JSON.stringify(
+        this.redact({ ...payload, ...notices }, method),
+      );
       const result = payload.result;
       const cleanup =
         method === 'getDownloads' &&
