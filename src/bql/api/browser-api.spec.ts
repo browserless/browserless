@@ -707,6 +707,21 @@ test('press, hover and release preserve the held button and combine modifiers', 
   );
 });
 
+test('a complete click clears only the button it releases', async () => {
+  const api = new API();
+  await api.click({ x: 12, y: 34, action: 'down', button: 'right' });
+  await api.click({ x: 12, y: 34 });
+  await api.hover({ x: 56, y: 78 });
+  assert.equal(api.client.calls.at(-1)?.params.buttons, 2);
+  await api.click({ x: 56, y: 78, button: 'right' });
+  await api.hover({ x: 23, y: 45 });
+  assert.deepEqual(api.client.calls.at(-1)?.params, {
+    type: 'mouseMoved',
+    x: 23,
+    y: 45,
+  });
+});
+
 test('click navigation timeout prevents a delayed press and validates wait conditions', async () => {
   const api = new API();
   let presses = 0;
