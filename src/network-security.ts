@@ -157,7 +157,7 @@ export const findBlockedResolvedNavigationUrl = async (
   }
 
   // The browser may use a different resolver. Leave DNS errors to its normal
-  // navigation path and enforce the address policy on reported peers as well.
+  // navigation path. This does not pin DNS; egress controls must enforce it.
   const addresses = await dns.lookup(hostname, { all: true }).catch(() => []);
   return addresses.some(({ address }) => isBlockedNavigationIP(address, ranges))
     ? url
