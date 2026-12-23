@@ -76,7 +76,6 @@ export const isBlockedNavigationUrl = (
   rawUrl: string,
   ranges: NetworkRangeSet | null,
   allowedHosts?: readonly string[],
-  peerIP?: string,
 ): boolean => {
   if (!ranges) return false;
   const normalized = normalizeUrlForBlocklist(rawUrl);
@@ -86,10 +85,7 @@ export const isBlockedNavigationUrl = (
   try {
     const { host, hostname } = new URL(normalized);
     if (allowedHosts?.includes(host)) return false;
-    return (
-      isBlockedNavigationHost(hostname, ranges) ||
-      (!!peerIP && isBlockedNavigationIP(peerIP, ranges))
-    );
+    return isBlockedNavigationHost(hostname, ranges);
   } catch {
     return true;
   }
@@ -129,10 +125,9 @@ export const findBlockedNavigationUrl = (
   patterns: string[],
   ranges: NetworkRangeSet | null,
   allowedHosts?: readonly string[],
-  peerIP?: string,
 ): string | null =>
   findBlockedUrlInMessage({ url }, patterns) ??
-  (isBlockedNavigationUrl(url, ranges, allowedHosts, peerIP) ? url : null);
+  (isBlockedNavigationUrl(url, ranges, allowedHosts) ? url : null);
 
 /** Checks the system resolver's answers before handing a URL to the browser. */
 export const findBlockedResolvedNavigationUrl = async (
