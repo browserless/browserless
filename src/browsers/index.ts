@@ -50,6 +50,12 @@ import path from 'path';
 import { realpathSync } from 'fs';
 import si from 'systeminformation';
 
+const restrictedChromiumSwitches = new Set([
+  '--gpu-launcher',
+  '--renderer-cmd-prefix',
+  '--utility-cmd-prefix',
+]);
+
 // Synchronous (no await) so two concurrent launches naming the same path
 // can't interleave between resolving it and reserving it. Walks up to the
 // nearest existing ancestor to resolve any symlink in it, since a path that
@@ -1111,6 +1117,35 @@ export class BrowserManager {
       throw new BadRequest(
         `Error parsing launch-options: ${err}. Launch options must be a JSON or base64-encoded JSON object`,
       );
+    }
+
+    const requestArgs = parsedLaunchOptions?.args;
+    if (
+      requestArgs !== undefined &&
+      (Browser === ChromiumCDP ||
+        Browser.prototype instanceof ChromiumCDP ||
+        Browser === ChromiumPlaywright ||
+        Browser.prototype instanceof ChromiumPlaywright)
+    ) {
+      if (
+        !Array.isArray(requestArgs) ||
+        requestArgs.some((arg) => typeof arg !== 'string')
+      ) {
+        throw new BadRequest('Launch args must be an array of strings');
+      }
+      for (const arg of requestArgs) {
+        const flag = arg
+          .trim()
+          .split('=', 1)[0]
+          .replace(/^-(?!-)/, '--');
+        const switchName =
+          process.platform === 'win32'
+            ? flag.replace(/^\//, '--').toLowerCase()
+            : flag;
+        if (restrictedChromiumSwitches.has(switchName)) {
+          throw new BadRequest('Unsupported Chromium launch argument');
+        }
+      }
     }
 
     const routerOptions =

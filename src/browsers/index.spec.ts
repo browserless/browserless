@@ -1,11 +1,19 @@
 import {
+  BadRequest,
+  BrowserHTTPRoute,
   BrowserInstance,
   BrowserManager,
   BrowserlessSession,
+  BrowserWebsocketRoute,
+  ChromiumCDP,
+  ChromiumPlaywright,
   Config,
   FileSystem,
   Hooks,
+  Logger,
+  Request,
 } from '@browserless.io/browserless';
+import Sinon from 'sinon';
 import { expect } from 'chai';
 
 // A plain object, not a real browser class instance, is deliberately NOT
@@ -120,6 +128,69 @@ const makeManager = () =>
     new Hooks(),
     new FileSystem(new Config()),
   );
+
+describe('BrowserManager Chromium request launch arguments', () => {
+  const sandbox = Sinon.createSandbox();
+  afterEach(() => sandbox.restore());
+
+  const requestLaunch = (
+    browser: BrowserHTTPRoute['browser'],
+    launch: string,
+  ) => {
+    const parsed = new URL('http://localhost/chromium');
+    parsed.searchParams.set('launch', launch);
+    return makeManager().getBrowserForRequest(
+      { headers: {}, parsed } as Request,
+      { browser, path: '/chromium' } as BrowserWebsocketRoute,
+      new Logger('launch-test'),
+    );
+  };
+
+  for (const Browser of [ChromiumCDP, ChromiumPlaywright]) {
+    it(`rejects restricted request arguments before ${Browser.name} launch`, async () => {
+      const launch = sandbox
+        .stub(Browser.prototype, 'launch')
+        .rejects(new Error('unexpected launch'));
+      sandbox.stub(Browser.prototype, 'close').resolves();
+      const json = JSON.stringify({ args: ['--renderer-cmd-prefix'] });
+      const encoded = Buffer.from(
+        JSON.stringify({ args: ['-renderer-cmd-prefix='] }),
+      ).toString('base64');
+
+      for (const input of [json, encoded, '{"args":[123]}', '{"args":null}']) {
+        const error = await requestLaunch(Browser, input).catch(
+          (err: unknown) => err,
+        );
+        expect(error).to.be.instanceOf(BadRequest);
+      }
+      expect(launch.called).to.equal(false);
+    });
+  }
+
+  it('forwards ordinary request switches and other launch options unchanged', async () => {
+    const reachedLauncher = new Error('synthetic launch stopped');
+    const launch = sandbox
+      .stub(ChromiumCDP.prototype, 'launch')
+      .rejects(reachedLauncher);
+    sandbox.stub(ChromiumCDP.prototype, 'close').resolves();
+    const options = {
+      args: ['--window-size=1234,789', '--lang=es-MX'],
+      headless: false,
+      protocolTimeout: 42_000,
+    };
+
+    const error = await requestLaunch(
+      ChromiumCDP,
+      JSON.stringify(options),
+    ).catch((err: unknown) => err);
+    expect(error).to.equal(reachedLauncher);
+    expect(launch.firstCall.args[0].options).to.include({
+      headless: false,
+      protocolTimeout: 42_000,
+    });
+    expect(launch.firstCall.args[0].options.args).to.deep.equal(options.args);
+  });
+});
 
 describe('BrowserManager forceClose', () => {
   it('closes connected, kept-alive sessions and is idempotent after eviction', async () => {
