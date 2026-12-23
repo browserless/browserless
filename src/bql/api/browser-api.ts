@@ -1716,8 +1716,15 @@ export class BQLBrowserAPI {
 
     const keyboard = (this.keyboard ??= new CdpKeyboard(this.mainCDP as never));
     keyboard.updateClient(this.mainCDP as never);
-    const release = async (held: string[]) => {
-      for (const key of [...held].reverse()) await keyboard.up(key as KeyInput);
+    const release = async (held: string[], failure?: { error: unknown }) => {
+      for (const key of [...held].reverse()) {
+        try {
+          await keyboard.up(key as KeyInput);
+        } catch (error) {
+          failure ??= { error };
+        }
+      }
+      if (failure) throw failure.error;
     };
     try {
       if (action === 'up') {
@@ -1725,15 +1732,18 @@ export class BQLBrowserAPI {
       } else {
         for (let i = 0; i < repeat; i++) {
           const held: string[] = [];
+          let failure: { error: unknown } | undefined;
           try {
             for (const key of keys) {
               held.push(key);
               await keyboard.down(key as KeyInput);
             }
             if (hold) await pause(hold);
-          } finally {
-            if (action === 'press') await release(held);
+          } catch (error) {
+            failure = { error };
           }
+          if (action === 'press') await release(held, failure);
+          else if (failure) throw failure.error;
         }
       }
     } finally {

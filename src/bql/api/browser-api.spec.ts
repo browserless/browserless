@@ -1559,6 +1559,30 @@ test('releases keys when part of a chord fails to dispatch', async () => {
   );
 });
 
+test('continues releasing keys after a failed key-up and preserves the dispatch error', async () => {
+  const api = new API();
+  api.client.handler = (_method, params) => {
+    if (params.key === 'A') {
+      throw new Error(
+        params.type === 'keyUp' ? 'release failed' : 'dispatch failed',
+      );
+    }
+  };
+  await assert.rejects(
+    api.pressKey({ keys: ['Shift', 'a'] }),
+    /dispatch failed/,
+  );
+  assert.deepEqual(
+    api.client.calls
+      .slice(-2)
+      .map(({ params }) => [params.type, params.key, params.modifiers]),
+    [
+      ['keyUp', 'A', 8],
+      ['keyUp', 'Shift', 0],
+    ],
+  );
+});
+
 test('tracks held modifiers across calls and dispatches to the active tab', async () => {
   class KeyboardAPI extends API {
     get modifiers() {
