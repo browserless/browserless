@@ -219,6 +219,7 @@ supports without starting a browser.
 
 - [Agent WebSocket reference](https://docs.browserless.io/enterprise/open-source/agent-websocket?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=agent):
   every method, parameter, default, error code and limit
+- [Computer use examples](./examples/computer-use): run Claude, OpenAI, or Gemini browser actions
 - [Self-host the MCP server with open-source Browserless](https://docs.browserless.io/mcp/browserless-mcp-server/self-host-open-source?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=agent):
   connect Claude Code, Cursor, VS Code or Codex to this endpoint
 
