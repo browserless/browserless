@@ -401,6 +401,7 @@ export class BQLBrowserAPI {
           type: 'mouseReleased',
           clickCount: count,
         });
+        if (this.heldButton === button) this.heldButton = undefined;
       }
     },
     type: async (cdp: Connection, text: string, delay?: [number, number]) => {
