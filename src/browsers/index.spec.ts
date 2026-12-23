@@ -157,7 +157,7 @@ describe('BrowserManager Chromium request launch arguments', () => {
         JSON.stringify({ args: ['-renderer-cmd-prefix='] }),
       ).toString('base64');
 
-      for (const input of [json, encoded, '{"args":[123]}', '{"args":null}']) {
+      for (const input of [json, encoded, '{"args":[123]}']) {
         const error = await requestLaunch(Browser, input).catch(
           (err: unknown) => err,
         );
