@@ -77,6 +77,28 @@ describe('Chromium agent WebSocket', function () {
         res.end('<textarea id="tinymce">Fixture text</textarea>');
         return;
       }
+      if (req.url === '/computer') {
+        res.end(`<title>Computer fixture</title><body style="height:3000px">
+          <button id="pick" onclick="this.textContent='Clicked'">Pick</button>
+          <input id="text"><a id="popup" target="_blank" href="/popup">Popup</a>
+          <a id="download" href="/download">Download</a>
+          <script>
+            window.events = [];
+            for (const name of ['keydown', 'dblclick', 'contextmenu', 'mousemove', 'wheel']) {
+              document.addEventListener(name, event => {
+                if (name === 'contextmenu') event.preventDefault();
+                if (name !== 'mousemove' || event.buttons === 1) events.push(name);
+              });
+            }
+          </script>`);
+        return;
+      }
+      if (req.url === '/popup') {
+        res.end(
+          '<title>Popup</title><button id="close" onclick="window.close()">Close tab</button>',
+        );
+        return;
+      }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
         <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
         <button id="save" class="primary">Publish</button>
@@ -124,6 +146,10 @@ describe('Chromium agent WebSocket', function () {
     for (const name of ['snapshot', 'tabs', 'uploads', 'downloads']) {
       assert.equal(manifest.capabilities[name]?.available, true, name);
     }
+    assert.deepEqual(manifest.capabilities['computer-use'], {
+      available: true,
+      primitives: ['computerAction'],
+    });
     assert.equal(manifest.capabilities['rest-live-viewer']?.available, false);
     assert.notEqual(manifest.capabilities['secret-capture']?.available, true);
     assert.equal(launches, initial);
@@ -376,6 +402,289 @@ describe('Chromium agent WebSocket', function () {
       );
     } finally {
       client.terminate();
+    }
+  });
+
+  const makeCall = (client: WebSocket) => {
+    let id = 0;
+    return async (method: string, params: object = {}) => {
+      const reply = once(client, 'message');
+      client.send(JSON.stringify({ id: ++id, method, params }));
+      const frame = JSON.parse(String((await reply)[0]));
+      assert.equal(frame.id, id);
+      assert.equal(frame.error, undefined, JSON.stringify(frame.error));
+      return frame.result;
+    };
+  };
+
+  const tools = [
+    'computer_toolset_20260801',
+    'computer_20251124',
+    'computer',
+    'computer_use',
+  ] as const;
+
+  function providerCalls(
+    tool: (typeof tools)[number],
+    actions: [string, object][],
+  ) {
+    if (tool === 'computer')
+      return [
+        {
+          type: 'computer_call',
+          call_id: 'batch',
+          actions: actions.map(([type, args]) => ({ type, ...args })),
+        },
+      ];
+    return actions.map(([name, args], index) => {
+      const id = `call-${index}`;
+      if (tool === 'computer_use')
+        return { type: 'function_call', call_id: id, name, arguments: args };
+      if (tool === 'computer_20251124')
+        return {
+          type: 'tool_use',
+          id,
+          name: 'computer',
+          input: { action: name, ...args },
+        };
+      return {
+        type: 'tool_use',
+        id,
+        toolset_name: 'computer',
+        name,
+        input: args,
+      };
+    });
+  }
+
+  describe('runs computer use calls', () => {
+    let client: WebSocket;
+    beforeEach(async () => {
+      client = new WebSocket(`${endpoint}?token=${token}`);
+      await once(client, 'open');
+    });
+    afterEach(async () => {
+      client.terminate();
+      await app.getLifecycle().whenIdle();
+    });
+
+    for (const tool of tools) {
+      it(`clicks the button with ${tool} coordinates`, async () => {
+        const call = makeCall(client);
+        await call('goto', { url: `${fixtureUrl}/computer` });
+        await call('viewport', { width: 640, height: 480 });
+        const { screen, screenshot } = await call('computerAction', {
+          tool,
+          calls: [],
+        });
+        const png = Buffer.from(screenshot, 'base64');
+        assert.equal(png.toString('ascii', 12, 16), 'IHDR');
+        assert.deepEqual(screen, { width: 640, height: 480 });
+        assert.equal(png.readUInt32BE(16), screen.width);
+        assert.equal(png.readUInt32BE(20), screen.height);
+        const {
+          value: [x, y],
+        } = await call('evaluate', {
+          content: '([pick.offsetLeft + 10, pick.offsetTop + 8])',
+        });
+        const action: [string, object] =
+          tool === 'computer_use'
+            ? [
+                'click',
+                {
+                  x: Math.round((x / 640) * 1000),
+                  y: Math.round((y / 480) * 1000),
+                },
+              ]
+            : tool === 'computer'
+              ? ['click', { x, y }]
+              : ['left_click', { coordinate: [x, y] }];
+        const result = await call('computerAction', {
+          tool,
+          calls: providerCalls(tool, [action]),
+        });
+        assert.deepEqual(result.errors, []);
+        assert.equal(
+          (await call('evaluate', { content: 'pick.textContent' })).value,
+          'Clicked',
+        );
+      });
+    }
+
+    it('follows a popup and returns to the original tab on close, then tracks a download', async () => {
+      const call = makeCall(client);
+      await call('goto', { url: `${fixtureUrl}/computer` });
+      const click = async (selector: string) => {
+        const { value } = await call('evaluate', {
+          content: `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`,
+        });
+        const result = await call('computerAction', {
+          tool: 'computer',
+          calls: providerCalls('computer', [['click', value]]),
+        });
+        assert.deepEqual(result.errors, []);
+        assert.match(
+          result.output[0].output.image_url,
+          /^data:image\/png;base64,/,
+        );
+        return result.url;
+      };
+      assert.equal(await click('#popup'), `${fixtureUrl}/popup`);
+      assert.equal(await click('#close'), `${fixtureUrl}/computer`);
+      await click('#download');
+      assert.equal(
+        (await call('getDownloads')).downloads[0].filename,
+        'fixture.txt',
+      );
+    });
+
+    it('stops for approval and keeps the existing navigation restrictions', async () => {
+      const call = makeCall(client);
+      const tool = 'computer_use';
+      const url = `${fixtureUrl}/computer`;
+      await call('goto', { url });
+      const decision = { decision: 'require_confirmation', reason: 'fixture' };
+      const requested = providerCalls(tool, [
+        [
+          'navigate',
+          { url: `${fixtureUrl}/editor`, safety_decision: decision },
+        ],
+      ]);
+      assert.deepEqual(
+        (await call('computerAction', { tool, calls: requested })).safetyChecks,
+        [decision],
+      );
+      assert.equal((await call('url')).url, url);
+      const approved = await call('computerAction', {
+        tool,
+        calls: requested,
+        acknowledgeSafetyChecks: true,
+      });
+      assert.equal(approved.url, `${fixtureUrl}/editor`);
+      assert.equal(
+        JSON.parse(approved.output[0].result[0].text).safety_acknowledgement,
+        true,
+      );
+      const back = await call('computerAction', {
+        tool,
+        calls: providerCalls(tool, [['go_back', {}]]),
+      });
+      assert.equal(back.url, url);
+      const failed = await call('computerAction', {
+        tool,
+        calls: providerCalls(tool, [
+          ['navigate', { url: 'file:///disallowed-fixture.html' }],
+          ['go_forward', {}],
+        ]),
+      });
+      assert.equal(failed.errors[0].code, 'failed');
+      assert.equal(failed.errors[0].message, 'Navigation is blocked');
+      assert.equal(failed.errors[1].code, 'not_run');
+      const unsupported = await call('computerAction', {
+        tool,
+        calls: providerCalls(tool, [['click_at', {}]]),
+      });
+      assert.equal(unsupported.errors[0].code, 'unsupported');
+    });
+  });
+
+  describe('runs every kind of computer use action', () => {
+    for (const tool of tools) {
+      it(`dispatches keyboard and mouse input from ${tool}`, async () => {
+        const client = new WebSocket(`${endpoint}?token=${token}`);
+        try {
+          await once(client, 'open');
+          const call = makeCall(client);
+          await call('goto', { url: `${fixtureUrl}/computer` });
+          await call('viewport', { width: 640, height: 480 });
+          await call('computerAction', { tool, calls: [] });
+          await call('evaluate', {
+            content: 'document.querySelector("#text").focus()',
+          });
+          const actions: [string, object][] =
+            tool === 'computer'
+              ? [
+                  ['type', { text: 'fixture' }],
+                  ['keypress', { keys: ['Enter'] }],
+                  ['click', { x: 24, y: 16, button: 'right' }],
+                  ['double_click', { x: 24, y: 16 }],
+                  [
+                    'drag',
+                    {
+                      path: [
+                        [230, 100],
+                        [310, 140],
+                      ],
+                    },
+                  ],
+                  ['scroll', { x: 60, y: 40, scroll_x: 0, scroll_y: 308 }],
+                ]
+              : tool === 'computer_use'
+                ? [
+                    ['type', { text: 'fixture' }],
+                    ['press_key', { key: 'Enter' }],
+                    ['right_click', { x: 39, y: 32 }],
+                    ['double_click', { x: 39, y: 32 }],
+                    [
+                      'drag_and_drop',
+                      { start_x: 360, start_y: 210, end_x: 480, end_y: 290 },
+                    ],
+                    [
+                      'scroll',
+                      {
+                        x: 100,
+                        y: 80,
+                        direction: 'down',
+                        magnitude_in_pixels: 308,
+                      },
+                    ],
+                  ]
+                : [
+                    ['type', { text: 'fixture' }],
+                    ['key', { text: 'Enter' }],
+                    ['right_click', { coordinate: [24, 16] }],
+                    ['double_click', { coordinate: [24, 16] }],
+                    [
+                      'left_click_drag',
+                      { start_coordinate: [230, 100], coordinate: [310, 140] },
+                    ],
+                    [
+                      'scroll',
+                      {
+                        coordinate: [60, 40],
+                        scroll_direction: 'down',
+                        scroll_amount: 3,
+                      },
+                    ],
+                  ];
+          const result = await call('computerAction', {
+            tool,
+            calls: providerCalls(tool, actions),
+          });
+          assert.deepEqual(result.errors, []);
+          const { value } = await call('evaluate', {
+            content:
+              '({ text: document.querySelector("#text").value, events, scrollY })',
+          });
+          assert.equal(value.text, 'fixture');
+          for (const event of [
+            'keydown',
+            'contextmenu',
+            'dblclick',
+            'mousemove',
+            'wheel',
+          ]) {
+            assert.ok(value.events.includes(event), `Missing ${event}`);
+          }
+          assert.equal(
+            value.scrollY,
+            tool === 'computer' || tool === 'computer_use' ? 308 : 300,
+          );
+        } finally {
+          client.terminate();
+          await app.getLifecycle().whenIdle();
+        }
+      });
     }
   });
 });
