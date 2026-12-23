@@ -77,6 +77,42 @@ describe('Chromium agent WebSocket', function () {
         res.end('<textarea id="tinymce">Fixture text</textarea>');
         return;
       }
+      if (req.url === '/mouse') {
+        res.end(`<style>
+          body { height: 2000px; }
+          #probe, #copy, #slider, #card, #dropzone, #box { position: absolute; left: 30px; margin: 0; }
+          #probe { top: 20px; width: 90px; height: 30px; }
+          #copy { top: 70px; font: 20px monospace; }
+          #slider { top: 120px; width: 220px; }
+          #card, #dropzone { top: 170px; width: 70px; height: 40px; background: lightgray; }
+          #dropzone { left: 180px; }
+          #box { top: 250px; width: 200px; height: 90px; overflow: auto; }
+        </style>
+        <button id="probe">Mouse events</button>
+        <p id="copy">Select these words with the mouse.</p>
+        <input type="range" id="slider" value="0">
+        <div id="card" draggable="true">Card</div><div id="dropzone">Drop here</div>
+        <div id="box"><div style="height: 900px">Scrollable list</div></div>
+        <script>
+          window.inputCount = 0;
+          for (const name of ['mousedown', 'mouseup', 'mousemove', 'wheel']) {
+            document.addEventListener(name, () => inputCount++);
+          }
+          window.mouseEvents = [];
+          for (const name of ['click', 'dblclick', 'auxclick', 'contextmenu', 'mousemove']) {
+            probe.addEventListener(name, event => {
+              event.preventDefault();
+              mouseEvents.push([name, event.button, event.shiftKey]);
+            });
+          }
+          window.dragEvents = [];
+          card.addEventListener('dragstart', () => dragEvents.push('dragstart'));
+          card.addEventListener('dragend', () => dragEvents.push('dragend'));
+          dropzone.addEventListener('dragover', event => event.preventDefault());
+          dropzone.addEventListener('drop', () => dragEvents.push('drop'));
+        </script>`);
+        return;
+      }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
         <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
         <button id="save" class="primary">Publish</button>
@@ -124,6 +160,10 @@ describe('Chromium agent WebSocket', function () {
     for (const name of ['snapshot', 'tabs', 'uploads', 'downloads']) {
       assert.equal(manifest.capabilities[name]?.available, true, name);
     }
+    assert.deepEqual(manifest.capabilities.mouse, {
+      available: true,
+      primitives: ['drag', 'pointerPosition'],
+    });
     assert.equal(manifest.capabilities['rest-live-viewer']?.available, false);
     assert.notEqual(manifest.capabilities['secret-capture']?.available, true);
     assert.equal(launches, initial);
@@ -331,6 +371,183 @@ describe('Chromium agent WebSocket', function () {
       client.terminate();
       await app.getLifecycle().whenIdle();
     }
+  });
+
+  it('drives local page mouse gestures in CSS and viewport screenshot pixels', async () => {
+    const client = new WebSocket(`${endpoint}?token=${token}`);
+    try {
+      await once(client, 'open');
+      let id = 0;
+      const frame = async (method: string, params = {}) => {
+        const reply = once(client, 'message');
+        client.send(JSON.stringify({ id: ++id, method, params }));
+        const [data] = await reply;
+        const response = JSON.parse(String(data));
+        assert.equal(response.id, id);
+        return response;
+      };
+      const call = async (method: string, params = {}) => {
+        const response = await frame(method, params);
+        assert.equal(response.error, undefined, JSON.stringify(response.error));
+        return response.result;
+      };
+      const evaluate = async (content: string) =>
+        (await call('evaluate', { content })).value;
+      assert.deepEqual(await call('pointerPosition'), { x: null, y: null });
+      for (const deviceScaleFactor of [1, 2]) {
+        await call('viewport', { width: 640, height: 480, deviceScaleFactor });
+        await call('goto', { url: `${fixtureUrl}/mouse` });
+        assert.equal(await evaluate('devicePixelRatio'), deviceScaleFactor);
+        const pixel = (x: number, y: number) => ({
+          x: x * deviceScaleFactor,
+          y: y * deviceScaleFactor,
+        });
+        const coordinates = 'screenshot';
+        const probe = { ...pixel(55, 35), coordinates };
+        await call('hover', { ...probe, modifiers: ['Shift'] });
+        assert.deepEqual(await evaluate('mouseEvents.at(-1)'), [
+          'mousemove',
+          0,
+          true,
+        ]);
+        await call('click', { ...probe, button: 'right' });
+        await call('click', { ...probe, button: 'middle' });
+        await call('click', { ...probe, clickCount: 2, modifiers: ['Shift'] });
+        assert.deepEqual(
+          await evaluate(
+            'mouseEvents.filter(([name]) => name !== "mousemove")',
+          ),
+          [
+            ['contextmenu', 2, false],
+            ['auxclick', 2, false],
+            ['auxclick', 1, false],
+            ['click', 0, true],
+            ['click', 0, true],
+            ['dblclick', 0, true],
+          ],
+        );
+
+        await call('click', { x: 50, y: 81, clickCount: 3 });
+        assert.equal(
+          await evaluate('getSelection().toString().trim()'),
+          'Select these words with the mouse.',
+        );
+        await evaluate('getSelection().removeAllRanges()');
+        await call('click', { x: 30, y: 81, action: 'down' });
+        await call('hover', { x: 182, y: 81 });
+        await call('click', { x: 182, y: 81, action: 'up' });
+        assert.match(
+          await evaluate('getSelection().toString()'),
+          /^Select these/,
+        );
+
+        await call('drag', {
+          path: [pixel(38, 128), pixel(218, 128)],
+          coordinates,
+        });
+        assert.ok((await evaluate('slider.valueAsNumber')) > 75);
+        await call('drag', {
+          path: [pixel(50, 185), pixel(200, 185)],
+          coordinates,
+        });
+        assert.deepEqual(await evaluate('dragEvents'), [
+          'dragstart',
+          'drop',
+          'dragend',
+        ]);
+        assert.deepEqual(await call('pointerPosition'), { x: 200, y: 185 });
+
+        await call('scroll', { ...pixel(52, 275), coordinates, deltaY: 240 });
+        assert.deepEqual(await evaluate('[box.scrollTop, scrollY]'), [240, 0]);
+      }
+      const invalid = [
+        [
+          'click',
+          { x: 10, y: 15, button: 'toString' },
+          'button must be one of: left, right, middle, back, forward',
+        ],
+        [
+          'click',
+          { x: 10, y: 15, action: 'hold' },
+          'action must be one of: click, down, up',
+        ],
+        [
+          'hover',
+          { x: 10, y: 15, modifiers: ['CapsLock'] },
+          'modifiers must be one of: Alt, Control, Meta, Shift',
+        ],
+        [
+          'hover',
+          { x: 10, y: 15, coordinates: 'image' },
+          'coordinates must be one of: css, screenshot',
+        ],
+        [
+          'click',
+          { x: 10, y: 15, clickCount: 4 },
+          'clickCount must be 1, 2 or 3',
+        ],
+        [
+          'drag',
+          {
+            path: [
+              { x: 10, y: 15 },
+              { x: '20', y: 30 },
+            ],
+          },
+          'path must be a list of at least two { x, y } points',
+        ],
+        ['scroll', { deltaY: '240' }, 'deltaX and deltaY must be numbers'],
+        [
+          'scroll',
+          { deltaY: 240, selector: '#box' },
+          'deltaX and deltaY must be used without selector or throughPage',
+        ],
+        ['scroll', { deltaY: 240, x: 50 }, 'x and y must be given together'],
+      ] as const;
+      const inputCount = await evaluate('inputCount');
+      for (const [method, params, message] of invalid) {
+        const { error } = await frame(method, params);
+        assert.equal(error?.code, 'INVALID_PARAMS');
+        assert.equal(error.message, message);
+        assert.equal(await evaluate('inputCount'), inputCount);
+      }
+    } finally {
+      client.terminate();
+      await app.getLifecycle().whenIdle();
+    }
+  });
+
+  it('executes mouse options and methods in a BrowserQL HTTP mutation', async () => {
+    const url = `${endpoint.replace(/^ws:/, 'http:').replace(/agent$/, 'bql')}?token=${token}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: `mutation {
+        goto(url: "${fixtureUrl}/mouse") { status }
+        viewport(width: 640, height: 480, deviceScaleFactor: 2) { width }
+        click(x: 110, y: 70, action: click, button: right, clickCount: 2, modifiers: [Shift], coordinates: screenshot) { x y }
+        hover(x: 110, y: 70, modifiers: [Shift], coordinates: screenshot) { x y }
+        scroll(x: 104, y: 550, deltaX: 0, deltaY: 240, modifiers: [Alt], coordinates: screenshot) { x y }
+        drag(path: [{ x: 100, y: 370 }, { x: 400, y: 370 }], button: left, modifiers: [Shift], coordinates: screenshot) { x y }
+        pointerPosition { x y }
+        state: evaluate(content: "[box.scrollTop, mouseEvents.some(e => e[0] === 'contextmenu' && e[2])]") { value }
+      }`,
+      }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.errors, undefined, JSON.stringify(result.errors));
+    assert.deepEqual(result.data, {
+      goto: { status: 200 },
+      viewport: { width: 640 },
+      click: { x: 55, y: 35 },
+      hover: { x: 55, y: 35 },
+      scroll: { x: 52, y: 275 },
+      drag: { x: 200, y: 185 },
+      pointerPosition: { x: 200, y: 185 },
+      state: { value: '[240,true]' },
+    });
   });
 
   it('accepts a file larger than the default BrowserQL message limit', async () => {
