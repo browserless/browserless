@@ -653,6 +653,26 @@ test('raw coordinate click uses CDP input and preserves result shape', async () 
   );
 });
 
+test('screenshot clicks account for mobile viewport scaling', async () => {
+  const api = new API();
+  api.client.handler = async (method, params) =>
+    method === 'Runtime.evaluate'
+      ? {
+          result: {
+            value: await runInNewContext(params.expression, {
+              window: { devicePixelRatio: 2, visualViewport: { scale: 0.4 } },
+            }),
+          },
+        }
+      : {};
+  const { x, y } = await api.click({
+    x: 240,
+    y: 160,
+    coordinates: 'screenshot',
+  });
+  assert.deepEqual({ x, y }, { x: 300, y: 200 });
+});
+
 test('press, hover and release preserve the held button and combine modifiers', async () => {
   const api = new API();
   Object.assign(api, { heldModifiers: 8 });
@@ -707,9 +727,12 @@ test('press, hover and release preserve the held button and combine modifiers', 
   );
 });
 
-test('a complete click clears only the button it releases', async () => {
+test('a release clears only the matching held button', async () => {
   const api = new API();
   await api.click({ x: 12, y: 34, action: 'down', button: 'right' });
+  await api.click({ x: 12, y: 34, action: 'up' });
+  await api.hover({ x: 23, y: 45 });
+  assert.equal(api.client.calls.at(-1)?.params.buttons, 2);
   await api.click({ x: 12, y: 34 });
   await api.hover({ x: 56, y: 78 });
   assert.equal(api.client.calls.at(-1)?.params.buttons, 2);
@@ -2811,6 +2834,50 @@ test('tab-managing APIs recover from page closure without ignoring browser loss'
   browser.dispose();
   assert.equal(api.hasErrored(), true);
   await api.close();
+});
+
+test('switching tabs does not carry over the pointer or held button', async () => {
+  const next = new CDP('next');
+  next.handler = (method) =>
+    method === 'Page.getLayoutMetrics'
+      ? { cssVisualViewport: { clientWidth: 444, clientHeight: 330 } }
+      : undefined;
+  class Switching extends API {
+    override async listPageTargets() {
+      return [
+        {
+          id: 'next',
+          type: 'page',
+          title: 'Next',
+          url: 'about:blank',
+          webSocketDebuggerUrl: next.url(),
+        },
+      ];
+    }
+    protected override async connect() {
+      return next as any;
+    }
+  }
+  const api = new Switching();
+  try {
+    await api.setup();
+    await api.click({ x: 12, y: 34, action: 'down', button: 'right' });
+    assert.equal(
+      (await api.switchToWindow({ targetId: 'next', timeout: 500 })).success,
+      true,
+    );
+    assert.deepEqual(await api.pointerPosition(), { x: null, y: null });
+    const { x, y } = await api.scroll({ deltaY: 40 });
+    assert.deepEqual({ x, y }, { x: 222, y: 165 });
+    await api.hover({ x: 23, y: 45 });
+    assert.deepEqual(next.calls.at(-1)?.params, {
+      type: 'mouseMoved',
+      x: 23,
+      y: 45,
+    });
+  } finally {
+    await api.close();
+  }
 });
 
 test('tab-managing APIs reconnect when the selected target connection has closed', async () => {

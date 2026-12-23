@@ -331,14 +331,14 @@ export class BQLBrowserAPI {
       };
     },
   };
-  private pointer?: Point;
-  private heldButton?: MouseButton;
+  private pointers = new WeakMap<Connection, Point>();
+  private heldButtons = new WeakMap<Connection, MouseButton>();
 
   /** Modifier keys held down by the keyboard actions (CDP bit field). */
   protected heldModifiers = 0;
   protected inputDriver = {
     move: async (cdp: Connection, x: number, y: number, modifiers = 0) => {
-      const button = this.heldButton;
+      const button = this.heldButtons.get(cdp);
       await cdp.send('Input.dispatchMouseEvent', {
         type: 'mouseMoved',
         x,
@@ -346,7 +346,7 @@ export class BQLBrowserAPI {
         ...(button && { button, buttons: mouseButtons[button] }),
         ...(modifiers && { modifiers }),
       });
-      this.pointer = { x, y };
+      this.pointers.set(cdp, { x, y });
     },
     click: async (
       cdp: Connection,
@@ -371,7 +371,8 @@ export class BQLBrowserAPI {
         try {
           await this.inputDriver.move(cdp, x, y, modifiers);
         } finally {
-          this.heldButton = undefined;
+          if (this.heldButtons.get(cdp) === button)
+            this.heldButtons.delete(cdp);
           await cdp.send('Input.dispatchMouseEvent', {
             ...event,
             type: 'mouseReleased',
@@ -393,7 +394,7 @@ export class BQLBrowserAPI {
           clickCount: count,
         });
         if (action === 'down') {
-          this.heldButton = button;
+          this.heldButtons.set(cdp, button);
           return;
         }
         await cdp.send('Input.dispatchMouseEvent', {
@@ -401,7 +402,7 @@ export class BQLBrowserAPI {
           type: 'mouseReleased',
           clickCount: count,
         });
-        if (this.heldButton === button) this.heldButton = undefined;
+        if (this.heldButtons.get(cdp) === button) this.heldButtons.delete(cdp);
       }
     },
     type: async (cdp: Connection, text: string, delay?: [number, number]) => {
@@ -1817,7 +1818,7 @@ export class BQLBrowserAPI {
   private async screenshotScale(cdp: Connection) {
     const { value } = await this.evaluateInternal({
       cdp,
-      content: 'window.devicePixelRatio',
+      content: 'window.devicePixelRatio * (window.visualViewport?.scale ?? 1)',
     });
     return typeof value === 'number' && Number.isFinite(value) && value > 0
       ? value
@@ -1882,7 +1883,7 @@ export class BQLBrowserAPI {
     x: number | null;
     y: number | null;
   }> {
-    return this.pointer ?? { x: null, y: null };
+    return this.pointers.get(this.mainCDP) ?? { x: null, y: null };
   }
 
   public async checkbox(args: ElementArgs & { checked?: boolean }) {
@@ -1961,6 +1962,7 @@ export class BQLBrowserAPI {
       if ((x == null) !== (y == null))
         throw new BadRequest('x and y must be given together');
       const modifiers = this.pointerModifiers(args);
+      const pointer = this.pointers.get(cdp);
       if (x != null && y != null) {
         if (!Number.isFinite(x) || !Number.isFinite(y))
           throw new BadRequest('x and y must be numbers');
@@ -1969,8 +1971,8 @@ export class BQLBrowserAPI {
           x /= scale;
           y /= scale;
         }
-      } else if (this.pointer) {
-        ({ x, y } = this.pointer);
+      } else if (pointer) {
+        ({ x, y } = pointer);
       } else {
         const { cssVisualViewport } = await cdp.send('Page.getLayoutMetrics');
         x = cssVisualViewport.clientWidth / 2;
