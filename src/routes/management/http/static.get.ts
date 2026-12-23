@@ -132,6 +132,24 @@ export default class StaticGetRoute extends HTTPRoute {
     const { pathname } = req.parsed;
     const config = this.config();
 
+    // The URL keeps the path percent-encoded, but files on disk have the
+    // decoded names (spaces, non-ASCII). Decode once up front so debugger
+    // guards and static lookups evaluate the same path.
+    let filePath: string;
+    try {
+      filePath = decodeURIComponent(pathname);
+    } catch {
+      throw new NotFound(
+        `No route or file found for resource ${req.method}: ${pathname}`,
+      );
+    }
+    if (filePath.includes('\0')) {
+      throw new NotFound(
+        `No route or file found for resource ${req.method}: ${pathname}`,
+      );
+    }
+    const normalizedPath = path.posix.normalize(filePath.replace(/\\/g, '/'));
+
     // The reset script reads the token from location.search, so check the
     // `?token=` the client sent (kept as req.queryToken, since
     // moveTokenToHeader() strips it), and the header token only when there is
@@ -140,7 +158,7 @@ export default class StaticGetRoute extends HTTPRoute {
     const configuredToken = config.getToken();
     const requestToken = req.queryToken ?? getTokenFromRequest(req);
     const resetDebuggerSettings =
-      DEBUGGER_INDEX_PATHS.has(pathname) &&
+      DEBUGGER_INDEX_PATHS.has(normalizedPath) &&
       !!requestToken &&
       configuredToken !== null &&
       (Array.isArray(configuredToken)
@@ -151,7 +169,7 @@ export default class StaticGetRoute extends HTTPRoute {
     // Applies regardless of token validity: a token-less response cached by
     // a browser or CDN could later shadow a valid-token request for the
     // same URL, so the reset script would never even reach the client.
-    if (DEBUGGER_INDEX_PATHS.has(pathname)) {
+    if (DEBUGGER_INDEX_PATHS.has(normalizedPath)) {
       res.setHeader('Cache-Control', 'no-store');
     }
 
@@ -168,7 +186,8 @@ export default class StaticGetRoute extends HTTPRoute {
     }
 
     if (
-      (pathname === '/debugger' || pathname.startsWith('/debugger/')) &&
+      (normalizedPath === '/debugger' ||
+        normalizedPath.startsWith('/debugger/')) &&
       !(await config.hasDebugger())
     ) {
       throw new NotFound(
@@ -176,9 +195,9 @@ export default class StaticGetRoute extends HTTPRoute {
       );
     }
 
-    const lookups = [findFiles(config.getStatic(), pathname, true)];
+    const lookups = [findFiles(config.getStatic(), filePath, true)];
     const sdkDir = this.staticSDKDir();
-    if (sdkDir) lookups.push(findFiles(sdkDir, pathname));
+    if (sdkDir) lookups.push(findFiles(sdkDir, filePath));
     const files = (await Promise.all(lookups)).flat();
 
     if (!files.length) {
@@ -199,8 +218,8 @@ export default class StaticGetRoute extends HTTPRoute {
     // trailing slash, redirect so relative asset URLs resolve correctly.
     if (
       path.basename(candidate) === 'index.html' &&
-      !pathname.endsWith('/') &&
-      !pathname.endsWith('/index.html')
+      !filePath.endsWith('/') &&
+      !filePath.endsWith('/index.html')
     ) {
       // moveTokenToHeader() strips ?token= from req.parsed.search, so re-add
       // it from req.queryToken. Without one, keep the query string as sent.
