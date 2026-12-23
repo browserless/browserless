@@ -516,11 +516,14 @@ describe('Chromium agent WebSocket', function () {
       await call('goto', { url: `${fixtureUrl}/computer` });
       const click = async (selector: string) => {
         const { value } = await call('evaluate', {
-          content: `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()`,
+          content: `Object.fromEntries(Array.from(document.querySelectorAll('#popup, #close, #download'), (element) => {
+            const rect = element.getBoundingClientRect();
+            return ['#' + element.id, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }];
+          }))`,
         });
         const result = await call('computerAction', {
           tool: 'computer',
-          calls: providerCalls('computer', [['click', value]]),
+          calls: providerCalls('computer', [['click', value[selector]]]),
         });
         assert.deepEqual(result.errors, []);
         assert.match(
