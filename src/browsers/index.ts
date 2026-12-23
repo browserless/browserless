@@ -54,6 +54,8 @@ const restrictedChromiumSwitches = new Set([
   '--gpu-launcher',
   '--renderer-cmd-prefix',
   '--utility-cmd-prefix',
+  '--zygote-cmd-prefix',
+  '--browser-subprocess-path',
 ]);
 
 // Synchronous (no await) so two concurrent launches naming the same path
@@ -1134,8 +1136,9 @@ export class BrowserManager {
         throw new BadRequest('Launch args must be an array of strings');
       }
       for (const arg of requestArgs) {
+        // Chromium also trims U+0085 on Windows; String#trim does not.
         const flag = arg
-          .trim()
+          .replace(/^[\s\u0085]+|[\s\u0085]+$/g, '')
           .split('=', 1)[0]
           .replace(/^-(?!-)/, '--');
         const switchName =
