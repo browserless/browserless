@@ -3,6 +3,7 @@ import {
   NetworkRangeSet,
   findBlockedNavigationInMessage,
   findBlockedNavigationUrl,
+  findBlockedResolvedNavigationUrl,
   isBlockedNavigationIP,
   isBlockedNavigationUrl,
   looksLikeIPv4Literal,
@@ -11,6 +12,8 @@ import {
   toBlockedUrlRules,
 } from '@browserless.io/browserless';
 import { URLPattern } from 'node:url';
+import dns from 'node:dns/promises';
+import sinon from 'sinon';
 
 // A representative opt-in range set: loopback, link-local/cloud-metadata,
 // 0.0.0.0/8, the 172.16-31 RFC1918 block, dangerous IPv6, smtp/ftp, localhost.
@@ -224,6 +227,57 @@ describe('Network Security', () => {
     it('with null ranges + empty patterns blocks nothing (OSS default)', () => {
       expect(findBlockedNavigationUrl('http://169.254.169.254/', [], null)).to
         .be.null;
+    });
+  });
+
+  describe('findBlockedResolvedNavigationUrl', () => {
+    const url = 'https://navigation.test:8443/';
+
+    it('allows a destination when all resolver answers are allowed', async () => {
+      const lookup = sinon.stub(dns, 'lookup').value(async () => [
+        { address: '192.0.2.1', family: 4 },
+        { address: '2001:db8::1', family: 6 },
+      ]);
+      try {
+        expect(await findBlockedResolvedNavigationUrl(url, [], RANGES)).to.be
+          .null;
+      } finally {
+        lookup.restore();
+      }
+    });
+
+    it('does not classify resolver errors as a blocked address', async () => {
+      const lookup = sinon.stub(dns, 'lookup').rejects({ code: 'ENOTFOUND' });
+      try {
+        expect(await findBlockedResolvedNavigationUrl(url, [], RANGES)).to.be
+          .null;
+        expect(lookup.calledOnce).to.be.true;
+      } finally {
+        lookup.restore();
+      }
+    });
+
+    it('skips lookups for disabled ranges, literals and the exempt origin', async () => {
+      const lookup = sinon.stub(dns, 'lookup');
+      try {
+        expect(await findBlockedResolvedNavigationUrl(url, [], null)).to.be
+          .null;
+        expect(
+          await findBlockedResolvedNavigationUrl(
+            'http://192.0.2.1/',
+            [],
+            RANGES,
+          ),
+        ).to.be.null;
+        expect(
+          await findBlockedResolvedNavigationUrl(url, [], RANGES, [
+            'navigation.test:8443',
+          ]),
+        ).to.be.null;
+        expect(lookup.called).to.be.false;
+      } finally {
+        lookup.restore();
+      }
     });
   });
 

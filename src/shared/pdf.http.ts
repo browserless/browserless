@@ -15,7 +15,7 @@ import {
   WaitForEventOptions,
   WaitForFunctionOptions,
   WaitForSelectorOptions,
-  assertNavigationAllowed,
+  assertResolvedNavigationAllowed,
   bestAttempt,
   bestAttemptCatch,
   contentTypes,
@@ -146,7 +146,7 @@ export default class ChromiumPDFPostRoute extends BrowserHTTPRoute {
     }
 
     const config = browser.getConfig();
-    assertNavigationAllowed(
+    await assertResolvedNavigationAllowed(
       url,
       config.getBlockedURLPatterns(),
       config.getBlockedNetworkRanges(),
