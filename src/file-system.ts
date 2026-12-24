@@ -1,4 +1,9 @@
-import { Config, Logger, decrypt, encrypt } from '@browserless.io/browserless';
+import {
+  Config,
+  Logger,
+  createFileEncryptor,
+  decryptFile,
+} from '@browserless.io/browserless';
 import { readFile, stat, writeFile } from 'fs/promises';
 import { EventEmitter } from 'events';
 
@@ -11,14 +16,21 @@ export class FileSystem extends EventEmitter {
   // their read-modify-write cycles and drop entries.
   protected writeChains: Map<string, Promise<void>> = new Map();
   protected currentAESKey: Buffer;
+  private readonly originalToken: Buffer | null;
   private readonly fileEncryptionSecret: Buffer | null;
+  private fileEncryptor?: ReturnType<typeof createFileEncryptor>;
   protected logger = new Logger('file-system');
 
   constructor(protected config: Config) {
     super();
     this.currentAESKey = config.getAESKey();
     const token = config.getToken();
-    this.fileEncryptionSecret = token ? Buffer.from(token) : null;
+    this.originalToken = token ? Buffer.from(token) : null;
+    this.fileEncryptionSecret = Config.isFallbackAESKey(this.currentAESKey)
+      ? null
+      : config.getAESKey === Config.prototype.getAESKey
+        ? this.originalToken
+        : Buffer.from(this.currentAESKey);
   }
 
   /**
@@ -55,10 +67,7 @@ export class FileSystem extends EventEmitter {
     const prior = this.writeChains.get(path) ?? Promise.resolve();
     const task = prior.then(async () => {
       const secret = this.fileEncryptionSecret;
-      if (
-        shouldEncode &&
-        (!secret || Config.isFallbackAESKey(this.currentAESKey))
-      ) {
+      if (shouldEncode && !secret) {
         throw new Error('Encrypted writes require a private token or key');
       }
 
@@ -72,10 +81,14 @@ export class FileSystem extends EventEmitter {
         contents.splice(0, contents.length - maxEntries);
       }
 
-      const encoded =
-        shouldEncode && secret
-          ? encrypt(contents.join('\n'), secret)
-          : contents.join('\n');
+      let encoded = contents.join('\n');
+      if (shouldEncode && secret) {
+        this.fileEncryptor ??= createFileEncryptor(secret).catch((error) => {
+          this.fileEncryptor = undefined;
+          throw error;
+        });
+        encoded = (await this.fileEncryptor)(encoded);
+      }
 
       await writeFile(path, encoded.toString());
       this.fsMap.set(path, contents);
@@ -116,7 +129,12 @@ export class FileSystem extends EventEmitter {
     // Keep the original read key so existing files can still be recovered.
     const decoded =
       encoded && contents.length
-        ? decrypt(contents, this.fileEncryptionSecret, this.currentAESKey)
+        ? await decryptFile(
+            contents,
+            this.fileEncryptionSecret,
+            this.originalToken,
+            this.currentAESKey,
+          )
         : contents;
     const splitContents = decoded.length ? decoded.split('\n') : [];
 

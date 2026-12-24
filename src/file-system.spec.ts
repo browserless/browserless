@@ -5,6 +5,12 @@ import { expect } from 'chai';
 
 const filePath = '/tmp/_browserless_test_fs_';
 
+class CustomConfig extends Config {
+  public override getAESKey(): Buffer {
+    return Buffer.from('synthetic-sdk-key-for-fs!');
+  }
+}
+
 describe('File-System', () => {
   afterEach(async () => unlink(filePath).catch(noop));
 
@@ -41,7 +47,7 @@ describe('File-System', () => {
     ]);
     const rawText = (await readFile(filePath)).toString();
 
-    expect(rawText).to.match(/^v1\./);
+    expect(rawText).to.match(/^v2\./);
     expect(rawText).to.not.include(mySecretContents);
   });
 
@@ -58,10 +64,40 @@ describe('File-System', () => {
 
     await writer.append(filePath, 'new 🐎', true);
 
-    expect(await readFile(filePath, 'utf8')).to.match(/^v1\./);
+    expect(await readFile(filePath, 'utf8')).to.match(/^v2\./);
     expect(await new FileSystem(config).read(filePath, true)).to.eql([
       'saved café',
       'new 🐎',
+    ]);
+  });
+
+  it('uses the SDK key even without a token and after token rotation', async () => {
+    const config = new CustomConfig();
+    config.setToken(null);
+    const writer = new FileSystem(config);
+    await writer.append(filePath, 'with SDK key', true);
+    const [, salt, iv] = (await readFile(filePath, 'utf8')).split('.');
+    await writer.append(filePath, 'second entry', true);
+    const [, nextSalt, nextIv] = (await readFile(filePath, 'utf8')).split('.');
+    expect(nextSalt).to.equal(salt);
+    expect(nextIv).not.to.equal(iv);
+
+    config.setToken('replacement-token');
+    expect(await new FileSystem(config).read(filePath, true)).to.eql([
+      'with SDK key',
+      'second entry',
+    ]);
+  });
+
+  it('reads v1 files written with the token even when an SDK key is set', async () => {
+    const config = new CustomConfig();
+    config.setToken('test-original-persistence-token');
+    await writeFile(
+      filePath,
+      'v1.6005f0e6848d9723630db02186982326.a183f0c2a89e5a71fb15d2e8.06f31b03f47a0560c14760.5f8a7f30581d1645cfd08dbf34c1e327',
+    );
+    expect(await new FileSystem(config).read(filePath, true)).to.eql([
+      'saved by v1',
     ]);
   });
 
