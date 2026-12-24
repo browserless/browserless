@@ -200,6 +200,10 @@ export class AgentAPI<C extends Context = Context> {
     return false;
   }
 
+  protected snapshotTextTransform(): SnapshotParams['transformText'] {
+    return undefined;
+  }
+
   protected maxFileTransferBytes(): number {
     return resolveMaxFileTransferBytes(
       this.context.getRequest()?.headers?.['x-browserless-max-file-size-mb'],
@@ -724,6 +728,7 @@ export class AgentAPI<C extends Context = Context> {
           targetId?: string;
         };
         snapshotParams.deepSelectors = this.snapshotDeepSelectors();
+        snapshotParams.transformText = this.snapshotTextTransform();
 
         let result;
         if (targetId && targetId !== this.session.currentTargetId) {
@@ -1116,12 +1121,14 @@ export class AgentAPI<C extends Context = Context> {
         const guard = this.captureGuard();
         guard?.verify();
         const browser = await this.browser();
+        const transformText = this.snapshotTextTransform();
         const snapshot = await this.addFrameElements(
           browser,
           await getPageSnapshot(browser.mainCDP, {
             deepSelectors: this.snapshotDeepSelectors(),
+            transformText,
           }),
-          {},
+          { transformText },
         );
         guard?.verify();
         this.send({ id, error: { ...classified, suggestion, snapshot } });
