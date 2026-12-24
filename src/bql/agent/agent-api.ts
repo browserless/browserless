@@ -51,6 +51,9 @@ import {
 } from './utils.js';
 import { AgentErrorCode } from './types.js';
 
+import { type Host, runComputerCalls } from './computer.js';
+import { setTimeout as delay } from 'node:timers/promises';
+
 export interface DownloadState {
   guid: string;
   filename: string;
@@ -514,6 +517,55 @@ export class AgentAPI<C extends Context = Context> {
     });
   }
 
+  private knownTabs?: Set<string>;
+  private readonly computerHost: Host = {
+    run: async (method, params) => {
+      if (!Object.hasOwn(this.bqlResolvers, method)) {
+        throw new Error(`This server has no "${method}" method`);
+      }
+      const resolved = this.commandDefaults(method, params);
+      await this.beforeBqlCommand(method, resolved);
+      return (await this.bqlResolvers[method](
+        resolved,
+        this.context,
+      )) as Record<string, unknown>;
+    },
+    measure: async () => {
+      const browser = await this.browser();
+      const { cssVisualViewport } = await browser.mainCDP.send(
+        'Page.getLayoutMetrics',
+      );
+      const { value } = await this.computerHost.run('evaluate', {
+        content: 'window.devicePixelRatio',
+      });
+      return {
+        x: cssVisualViewport.pageX,
+        y: cssVisualViewport.pageY,
+        width: cssVisualViewport.clientWidth,
+        height: cssVisualViewport.clientHeight,
+        ratio: typeof value === 'number' && value > 0 ? value : 1,
+      };
+    },
+    followTab: async (start) => {
+      if (!start) await delay(100);
+      const tabs = await (await this.browser()).listPageTargets();
+      const current = this.session.currentTargetId;
+      const ids = new Set(tabs.map(({ id }) => id));
+      const newest =
+        !start && this.knownTabs
+          ? tabs.find(({ id }) => !this.knownTabs!.has(id))
+          : undefined;
+      const next =
+        newest?.id ??
+        (current && ids.has(current)
+          ? current
+          : (this.session.mruTargets.find((id) => ids.has(id)) ?? tabs[0]?.id));
+      if (next && next !== current)
+        await this.agentResolvers.switchTab({ targetId: next });
+      this.knownTabs = ids;
+    },
+  };
+
   /** The tab this connection is currently driving. */
   public getActiveTargetId(): string | null {
     return this.session.currentTargetId;
@@ -585,6 +637,9 @@ export class AgentAPI<C extends Context = Context> {
         }
       },
 
+      ...(this.ossLimits && {
+        computerAction: (params) => runComputerCalls(this.computerHost, params),
+      }),
       getDownloads: async () => {
         this.assertCapture();
         await this.ensureDownloadCapture();

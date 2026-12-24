@@ -53,6 +53,7 @@ describe('AgentAPI extension hooks', () => {
       return (await reply)[0].result.downloads;
     };
     try {
+      assert.equal(api.isKnownMethod('computerAction'), true);
       assert.deepEqual(await collect(1), []);
       for (const [guid, data] of [
         ['first', '1234567'],
@@ -218,6 +219,7 @@ describe('AgentAPI extension hooks', () => {
       'initial-target',
       0,
     );
+    assert.equal(api.isKnownMethod('computerAction'), false);
 
     const first = once(events, 'message');
     api.enqueue({

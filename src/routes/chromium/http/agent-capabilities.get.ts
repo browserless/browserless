@@ -28,6 +28,7 @@ const manifest: ResponseSchema = {
     },
     uploads: { available: true, primitives: ['uploadFile'] },
     downloads: { available: true, primitives: ['getDownloads'] },
+    'computer-use': { available: true, primitives: ['computerAction'] },
   },
 };
 
