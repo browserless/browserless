@@ -46,12 +46,12 @@ describe('snapshot text transforms', () => {
   } as never;
 
   it('caps transformed display text in both page and frame snapshots', async () => {
-    const transformText = (text: string) =>
-      ({
-        Color: 'c'.repeat(201),
-        'Pick one': 'Choose a color',
-        Blue: 'b'.repeat(81),
-      })[text] ?? text;
+    const replacements: Record<string, string> = {
+      Color: 'c'.repeat(201),
+      'Pick one': 'Choose a color',
+      Blue: 'b'.repeat(81),
+    };
+    const transformText = (text: string) => replacements[text] ?? text;
     const frames = {
       frameId: 'frame',
       maxElements: 10,
