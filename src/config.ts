@@ -729,11 +729,7 @@ export class Config extends EventEmitter {
     return key.equals(Config.deriveAESKey(Config.fallbackAESSeed));
   }
 
-  /**
-   * Repeats the TOKEN parameter up to 24 characters so we can
-   * do AES encoding for saving things to disk and generating
-   * secure links.
-   */
+  /** Returns the original key for reading legacy encrypted data. */
   public getAESKey(): Buffer {
     return Config.deriveAESKey(this.token || Config.fallbackAESSeed);
   }
