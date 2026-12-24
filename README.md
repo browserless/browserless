@@ -77,10 +77,10 @@ Get up and running in three simple steps:
 
 ```bash
 export TOKEN="$(openssl rand -hex 32)"
-docker run -p 127.0.0.1:3000:3000 -e TOKEN ghcr.io/browserless/chromium
+docker run -d -p 127.0.0.1:3000:3000 -e TOKEN ghcr.io/browserless/chromium
 ```
 
-Use the same `TOKEN` in your client. Without `TOKEN`, Browserless still starts
+Run your client from the same shell so it has the same `TOKEN`. Without `TOKEN`, Browserless still starts
 and warns that routes, including `/function`, are unauthenticated by default.
 Use tokenless mode only on a trusted network or behind an authenticating proxy.
 Set `ALLOW_UNAUTHENTICATED=true` to silence the warning for intentional tokenless
