@@ -407,15 +407,30 @@ describe('Utils', () => {
       expect(await evaluatePredicate('(async () => false)()')).to.equal(false);
     });
 
+    it('calls definitions that are bound in the expression', async () => {
+      expect(
+        await evaluatePredicate('function () { return false; }.bind(null)'),
+      ).to.equal(false);
+      expect(await evaluatePredicate('(() => false).bind(null)')).to.equal(
+        false,
+      );
+      expect(
+        await evaluatePredicate('(async () => false).bind(null)'),
+      ).to.equal(true);
+    });
+
     it('does not call an existing function that the expression refers to', async () => {
       const g = globalThis as unknown as { library?: () => never };
-      g.library = () => {
+      const library = () => {
         throw new Error('should not be called');
       };
       try {
-        expect(await evaluatePredicate('globalThis.library')).to.equal(
-          g.library,
-        );
+        for (const existing of [library, library.bind(null)]) {
+          g.library = existing;
+          expect(await evaluatePredicate('globalThis.library')).to.equal(
+            existing,
+          );
+        }
       } finally {
         delete g.library;
       }

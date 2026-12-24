@@ -728,9 +728,15 @@ export const queryParamsToObject = (
 // Evaluates `fn` in the page. If it defines a function, that function is
 // called: a sync one counts for the value it returns, an async one is awaited
 // and then counts as met. Anything else is used as it is, including existing
-// functions such as `window.jQuery`, whose source isn't part of `fn`.
+// functions such as `window.jQuery`, whose source isn't part of `fn`. A bound
+// function hides its source, so there the call to `.bind` has to be in `fn`.
 const wrapUserFunction = (fn: string) => `((value) => {
-  if (typeof value !== 'function' || !${JSON.stringify(fn)}.includes(String(value))) {
+  const fn = ${JSON.stringify(fn)};
+  const isDefinition =
+    typeof value === 'function' &&
+    (fn.includes(String(value)) ||
+      (String(value.name).startsWith('bound ') && fn.includes('.bind(')));
+  if (!isDefinition) {
     return value;
   }
   const isAsync = Object.prototype.toString.call(value) === '[object AsyncFunction]';
