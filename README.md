@@ -77,8 +77,15 @@ Get up and running in three simple steps:
 ### Step 1: Run the Docker image
 
 ```bash
-docker run -p 3000:3000 ghcr.io/browserless/chromium
+export TOKEN="$(openssl rand -hex 32)"
+docker run -d -p 127.0.0.1:3000:3000 -e TOKEN ghcr.io/browserless/chromium
 ```
+
+Run your client from the same shell so it has the same `TOKEN`. Without `TOKEN`, Browserless still starts
+and warns that routes, including `/function`, are unauthenticated by default.
+Use tokenless mode only on a trusted network or behind an authenticating proxy.
+Set `ALLOW_UNAUTHENTICATED=true` to silence the warning for intentional tokenless
+operation. The flag does not disable a configured `TOKEN` or bypass `STRICT_TOKEN_USE`.
 
 ### Step 2: Open the docs in your browser
 
@@ -95,7 +102,7 @@ Visit http://localhost:3000/docs
 import puppeteer from 'puppeteer-core';
 
 const browser = await puppeteer.connect({
-  browserWSEndpoint: 'ws://localhost:3000',
+  browserWSEndpoint: `ws://localhost:3000?token=${encodeURIComponent(process.env.TOKEN)}`,
 });
 
 const page = await browser.newPage();
@@ -113,7 +120,7 @@ await browser.close();
 import pw from 'playwright-core';
 
 const browser = await pw.chromium.connect(
-  'ws://localhost:3000/chromium/playwright',
+  `ws://localhost:3000/chromium/playwright?token=${encodeURIComponent(process.env.TOKEN)}`,
 );
 
 const page = await browser.newPage();
@@ -361,7 +368,7 @@ With `TOKEN` set, opening a new page through the Chrome or Edge page
 WebSocket requires either the token or the `webSocketDebuggerUrl` returned by
 `PUT /json/new`. That URL is signed and works for one minute, so clients that
 call `/json/new` with the token and then connect to the returned URL keep
-working unchanged. Connecting to an existing page, installs without `TOKEN`,
+working unchanged. Connecting to an existing page, explicitly tokenless installs,
 and `STRICT_TOKEN_USE` behave as before.
 
 The signing key is derived from `TOKEN`, so every worker that shares the token

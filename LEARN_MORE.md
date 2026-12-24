@@ -11,7 +11,7 @@ You still execute the script itself which gives you total control over what libr
 > [!TIP]
 > See more options on our [full documentation site](https://docs.browserless.io/baas/docker/quickstart).
 
-1. `docker run -p 3000:3000 ghcr.io/browserless/chromium`
+1. Set `TOKEN` to a private random value and export it. Run `docker run -p 127.0.0.1:3000:3000 -e TOKEN ghcr.io/browserless/chromium`.
 2. Visit `http://localhost:3000/docs` to see the documentation site.
 3. See more at our [docker package](https://github.com/browserless/browserless/pkgs/container/base).
 
@@ -50,7 +50,7 @@ const browser = await puppeteer.launch();
 
 ```js
 const browser = await puppeteer.connect({
-  browserWSEndpoint: 'ws://localhost:3000',
+  browserWSEndpoint: `ws://localhost:3000?token=${encodeURIComponent(process.env.TOKEN)}`,
 });
 ```
 
@@ -68,7 +68,7 @@ const browser = await pw.firefox.launch();
 **After**
 
 ```sh
-docker run -p 3000:3000 ghcr.io/browserless/firefox
+docker run -p 127.0.0.1:3000:3000 -e TOKEN ghcr.io/browserless/firefox
 # or ghcr.io/browserless/multi for all the browsers
 ```
 
@@ -76,7 +76,7 @@ docker run -p 3000:3000 ghcr.io/browserless/firefox
 import pw from 'playwright-core';
 
 const browser = await pw.firefox.connect(
-  'ws://localhost:3000/firefox/playwright',
+  `ws://localhost:3000/firefox/playwright?token=${encodeURIComponent(process.env.TOKEN)}`,
 );
 ```
 
