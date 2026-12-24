@@ -80,11 +80,11 @@ export TOKEN="$(openssl rand -hex 32)"
 docker run -p 127.0.0.1:3000:3000 -e TOKEN ghcr.io/browserless/chromium
 ```
 
-Use the same `TOKEN` in your client. Browserless requires `TOKEN` at startup
-unless you explicitly set `ALLOW_UNAUTHENTICATED=true`. Use tokenless mode only
-on a trusted network or behind a proxy that authenticates every request. A
-configured `TOKEN` still applies when the flag is set, and `STRICT_TOKEN_USE`
-always requires a token.
+Use the same `TOKEN` in your client. Without `TOKEN`, Browserless still starts
+and warns that routes, including `/function`, are unauthenticated by default.
+Use tokenless mode only on a trusted network or behind an authenticating proxy.
+Set `ALLOW_UNAUTHENTICATED=true` to silence the warning for intentional tokenless
+operation. The flag does not disable a configured `TOKEN` or bypass `STRICT_TOKEN_USE`.
 
 ### Step 2: Open the docs in your browser
 

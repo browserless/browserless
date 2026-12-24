@@ -546,12 +546,12 @@ export class Browserless extends EventEmitter {
     if (!this.config.getToken()) {
       if (this.config.getStrictTokenUse()) {
         throw new InvalidConfig(
-          'STRICT_TOKEN_USE requires TOKEN. Set TOKEN or disable STRICT_TOKEN_USE and explicitly allow tokenless startup with ALLOW_UNAUTHENTICATED=true.',
+          'STRICT_TOKEN_USE is enabled but no TOKEN is configured. Set TOKEN or disable STRICT_TOKEN_USE.',
         );
       }
       if (!this.config.getAllowUnauthenticated()) {
-        throw new InvalidConfig(
-          'No TOKEN is configured. Set TOKEN or explicitly allow tokenless startup with ALLOW_UNAUTHENTICATED=true.',
+        console.warn(
+          'WARNING: No TOKEN is configured. All routes, including /function, are unauthenticated by default. Set TOKEN=<secret> in the environment to enable built-in token authentication.',
         );
       }
     }

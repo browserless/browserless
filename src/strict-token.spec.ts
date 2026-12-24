@@ -11,6 +11,7 @@ import { execFile } from 'child_process';
 import { expect } from 'chai';
 import { fileURLToPath } from 'url';
 import getPort from 'get-port';
+import sinon from 'sinon';
 
 const withEnv = <T>(name: string, value: string | undefined, fn: () => T) => {
   const prior = process.env[name];
@@ -222,18 +223,7 @@ describe('STRICT_TOKEN_USE', () => {
         STRICT_TOKEN_USE: 'true',
       });
       expect(code).to.equal(1);
-      expect(stderr).to.include('STRICT_TOKEN_USE');
-    });
-
-    it('exits 1 with setup instructions when TOKEN is empty and no opt-in is set', async () => {
-      const { code, stderr } = await run({
-        ALLOW_UNAUTHENTICATED: '',
-        DEBUG: '-*',
-        PORT: String(await getPort()),
-        STRICT_TOKEN_USE: 'false',
-      });
-      expect(code).to.equal(1);
-      expect(stderr).to.include('ALLOW_UNAUTHENTICATED=true');
+      expect(stderr).to.include('Set TOKEN or disable STRICT_TOKEN_USE.');
     });
   });
 });
@@ -246,44 +236,34 @@ describe('Startup authentication', () => {
     browserless = undefined;
   });
 
-  for (const optIn of [undefined, '', 'false', '1']) {
-    it(`requires a TOKEN when ALLOW_UNAUTHENTICATED is ${JSON.stringify(optIn)}`, async () => {
+  for (const [token, optIn, warns] of [
+    [null, undefined, true],
+    [null, '1', true],
+    [null, 'true', false],
+    ['test-token', undefined, false],
+  ] as const) {
+    it(`starts with TOKEN=${token} and ALLOW_UNAUTHENTICATED=${optIn}`, async () => {
       const config = withEnv(
         'ALLOW_UNAUTHENTICATED',
         optIn,
-        () => new Config(),
-      );
-      config.setToken(null);
-      config.setStrictTokenUse(false);
-      config.setPort(await getPort());
-      browserless = new Browserless({ config });
-
-      const error = await browserless.start().then(
-        () => null,
-        (err: Error) => err,
-      );
-      expect(error?.message ?? 'server started').to.include(
-        'ALLOW_UNAUTHENTICATED=true',
-      );
-      const response = await fetch(
-        `http://localhost:${config.getPort()}/sessions`,
-      ).catch(() => null);
-      expect(response, 'expected no server to be listening').to.equal(null);
-    });
-  }
-
-  for (const token of [null, 'test-token']) {
-    it(`honors ${token ? 'the configured TOKEN' : 'explicit tokenless operation'}`, async () => {
-      const config = withEnv(
-        'ALLOW_UNAUTHENTICATED',
-        'true',
         () => new Config(),
       );
       config.setToken(token);
       config.setStrictTokenUse(false);
       config.setPort(await getPort());
       browserless = new Browserless({ config });
-      await browserless.start();
+      const warn = sinon.spy(console, 'warn');
+      try {
+        await browserless.start();
+        const warnings = warn
+          .getCalls()
+          .map(({ args }) => String(args[0]))
+          .filter((message) => message.includes('Set TOKEN='));
+        expect(warnings).to.have.length(warns ? 1 : 0);
+        if (warns) expect(warnings[0]).to.include('/function');
+      } finally {
+        warn.restore();
+      }
 
       const url = `http://localhost:${config.getPort()}/sessions`;
       expect((await fetch(url)).status).to.equal(token ? 401 : 200);
