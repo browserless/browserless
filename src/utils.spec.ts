@@ -380,6 +380,8 @@ describe('Utils', () => {
         '  async function () { return false; }',
         '(async () => false)',
         ' ( async function () { await null; } )',
+        '/* wait */ async () => false',
+        '// wait\nasync () => false',
       ];
       for (const fn of definitions) {
         expect(await evaluatePredicate(fn), fn).to.equal(true);

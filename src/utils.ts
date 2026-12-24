@@ -728,8 +728,9 @@ export const queryParamsToObject = (
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 // Matches a string that defines an async function or async arrow function,
-// optionally preceded by whitespace or opening parentheses
-const asyncDefinition = /^[\s(]*async\s*(function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
+// optionally preceded by whitespace, opening parentheses or comments
+const asyncDefinition =
+  /^(?:[\s(]|\/\*[\s\S]*?\*\/|\/\/.*\n)*async\s*(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
 
 const wrapUserFunction = (fn: string) => {
   // Handle async definitions
