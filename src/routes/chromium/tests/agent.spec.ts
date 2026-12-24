@@ -83,7 +83,18 @@ describe('Chromium agent WebSocket', function () {
           <input id="single" type="file">
           <button onclick="document.querySelector('#multiple').click()">Choose files</button>
           <button onclick="showOpenFilePicker().catch(() => {})">Open file</button>
-          <input id="multiple" type="file" multiple hidden>`);
+          <input id="multiple" type="file" multiple hidden>
+          <div id="host"></div>
+          <input id="directory" type="file" webkitdirectory>
+          <input id="directories" type="file" webkitdirectory multiple>
+          <script>
+            const root = host.attachShadow({ mode: 'open' });
+            root.innerHTML = '<input type="file" style="height:32px;box-sizing:border-box;display:block">';
+            window.hostEvents = [];
+            for (const type of ['input', 'change']) {
+              host.addEventListener(type, event => hostEvents.push([event.type, event.composedPath()[0].files[0].name]));
+            }
+          </script>`);
         return;
       }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
@@ -417,6 +428,28 @@ describe('Chromium agent WebSocket', function () {
       ]);
       await click(80, false, false);
       await unavailable();
+
+      await click(112, false);
+      assert.deepEqual((await call('uploadFile', { files })).result, {
+        ok: true,
+      });
+      assert.deepEqual(
+        (await call('evaluate', { content: 'window.hostEvents' })).result.value,
+        [['input', 'one.txt']],
+      );
+
+      for (const [y, selector] of [
+        [144, '#directory'],
+        [176, '#directories'],
+      ] as const) {
+        assert.equal((await call('click', { x: 20, y })).error, undefined);
+        assert.deepEqual((await call('uploadFile', { files })).result, {
+          ok: false,
+          error: 'DirectoryPickerUnsupported',
+        });
+        assert.deepEqual(await readFiles(selector), []);
+        await unavailable();
+      }
 
       for (const back of [false, true]) {
         await click(16, false);

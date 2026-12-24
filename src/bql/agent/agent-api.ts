@@ -548,7 +548,7 @@ export class AgentAPI<C extends Context = Context> {
       const { result } = await cdp.send('Runtime.callFunctionOn', {
         objectId,
         functionDeclaration: attachFiles.toString(),
-        arguments: [{ value: files }],
+        arguments: [{ value: files }, { value: 'picker' }],
         returnByValue: true,
       });
       return result.value ?? { ok: false, error: 'UploadFailed' };

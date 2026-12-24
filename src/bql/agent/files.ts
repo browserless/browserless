@@ -55,16 +55,19 @@ export const inferMimeType = (name?: string): string => {
 export const attachFiles = function (
   this: HTMLInputElement,
   files: UploadFileInput[],
-  allowDisabled = false,
+  source: 'selector' | 'picker',
 ): UploadFilesResult {
   try {
     // Detached inputs are valid: sites commonly create one only for input.click().
     if (
       this.tagName !== 'INPUT' ||
       this.type !== 'file' ||
-      (this.disabled && !allowDisabled)
+      (this.disabled && source === 'picker')
     ) {
       return { ok: false, error: 'InvalidTarget' };
+    }
+    if (source === 'picker' && this.webkitdirectory) {
+      return { ok: false, error: 'DirectoryPickerUnsupported' };
     }
 
     const contentToUint8Array = (content: string) => {
@@ -88,7 +91,9 @@ export const attachFiles = function (
       dataTransfer.items.add(file);
     });
     this.files = dataTransfer.files;
-    this.dispatchEvent(new Event('input', { bubbles: true }));
+    this.dispatchEvent(
+      new Event('input', { bubbles: true, composed: source === 'picker' }),
+    );
     this.dispatchEvent(new Event('change', { bubbles: true }));
     return { ok: true };
   } catch (e) {
@@ -105,7 +110,7 @@ export const uploadFiles = (
     const input = document.querySelector(selector) as HTMLInputElement | null;
     return input
       ? // Preserve the existing selector API's behavior for disabled inputs.
-        attach.call(input, files, true)
+        attach.call(input, files, 'selector')
       : { ok: false, error: 'SelectorNotFound' };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
