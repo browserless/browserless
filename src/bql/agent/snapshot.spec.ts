@@ -4,9 +4,78 @@ import {
   buildSelector,
   escapeCSS,
   getFrameElements,
+  getPageSnapshot,
   resolveMaxElements,
   sanitizeText,
 } from './snapshot.js';
+
+describe('snapshot text transforms', () => {
+  const domNodes = [
+    {
+      nodeId: 1,
+      backendNodeId: 1,
+      localName: 'select',
+      attributes: ['id', 'palette'],
+    },
+    {
+      nodeId: 2,
+      backendNodeId: 2,
+      parentId: 1,
+      localName: 'option',
+      attributes: ['label', 'Blue', 'value', 'blue'],
+    },
+  ];
+  const cdp = {
+    send: async (method: string, params?: { expression: string }) => {
+      if (method === 'Accessibility.getFullAXTree')
+        return {
+          nodes: [
+            {
+              backendDOMNodeId: 1,
+              role: { value: 'combobox' },
+              name: { value: 'Color' },
+              description: { value: 'Pick one' },
+            },
+          ],
+        };
+      if (method === 'DOM.getFlattenedDocument') return { nodes: domNodes };
+      return {
+        result: { value: params?.expression.includes('.map(') ? [1] : '' },
+      };
+    },
+  } as never;
+
+  it('caps transformed display text in both page and frame snapshots', async () => {
+    const transformText = (text: string) =>
+      ({
+        Color: 'c'.repeat(201),
+        'Pick one': 'Choose a color',
+        Blue: 'b'.repeat(81),
+      })[text] ?? text;
+    const frames = {
+      frameId: 'frame',
+      maxElements: 10,
+      includeInformational: true,
+    };
+    const control = (await getPageSnapshot(cdp)).elements[0];
+    expect(control).to.include({ name: 'Color', description: 'Pick one' });
+    expect(control.options).to.deep.equal(['Blue=blue']);
+
+    const options = { ...frames, transformText };
+    for (const { elements } of [
+      await getPageSnapshot(cdp, options),
+      await getFrameElements(cdp, options),
+    ]) {
+      expect(elements[0]).to.include({
+        id: 'palette',
+        ref: control.ref,
+        name: `${'c'.repeat(200)}...`,
+        description: 'Choose a color',
+      });
+      expect(elements[0].options).to.deep.equal([`${'b'.repeat(80)}...=blue`]);
+    }
+  });
+});
 
 describe('frame snapshot selectors', () => {
   for (const attributes of [
