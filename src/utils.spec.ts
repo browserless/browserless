@@ -379,12 +379,45 @@ describe('Utils', () => {
         'async () => { await Promise.resolve(); return false; }',
         '  async function () { return false; }',
         '(async () => false)',
-        ' ( async function () { await null; } )',
         '/* wait */ async () => false',
-        '// wait\nasync () => false',
+        '// wait\r\nasync () => false',
+        'async /* wait */ () => false',
+        'async π => false',
+        'async () => false // wait',
       ];
       for (const fn of definitions) {
         expect(await evaluatePredicate(fn), fn).to.equal(true);
+      }
+    });
+
+    it('calls sync function definitions and uses the value they return', async () => {
+      const definitions = [
+        '() => false',
+        ' () => false',
+        'function () { return false; }',
+        'asyncEl => false',
+        '() => new Promise(async (resolve) => resolve(false))',
+      ];
+      for (const fn of definitions) {
+        expect(await evaluatePredicate(fn), fn).to.equal(false);
+      }
+    });
+
+    it('uses the resolved value of an async function that is already called', async () => {
+      expect(await evaluatePredicate('(async () => false)()')).to.equal(false);
+    });
+
+    it('does not call an existing function that the expression refers to', async () => {
+      const g = globalThis as unknown as { library?: () => never };
+      g.library = () => {
+        throw new Error('should not be called');
+      };
+      try {
+        expect(await evaluatePredicate('globalThis.library')).to.equal(
+          g.library,
+        );
+      } finally {
+        delete g.library;
       }
     });
   });

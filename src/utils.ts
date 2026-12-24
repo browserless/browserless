@@ -725,27 +725,18 @@ export const queryParamsToObject = (
     {} as ReturnType<typeof queryParamsToObject>,
   );
 
-const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-
-// Matches a string that defines an async function or async arrow function,
-// optionally preceded by whitespace, opening parentheses or comments
-const asyncDefinition =
-  /^(?:[\s(]|\/\*[\s\S]*?\*\/|\/\/.*\n)*async\s*(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>)/;
-
-const wrapUserFunction = (fn: string) => {
-  // Handle async definitions
-  if (asyncDefinition.test(fn)) {
-    return new AsyncFunction(`await (${fn})(); return true`);
+// Evaluates `fn` in the page. If it defines a function, that function is
+// called: a sync one counts for the value it returns, an async one is awaited
+// and then counts as met. Anything else is used as it is, including existing
+// functions such as `window.jQuery`, whose source isn't part of `fn`.
+const wrapUserFunction = (fn: string) => `((value) => {
+  if (typeof value !== 'function' || !${JSON.stringify(fn)}.includes(String(value))) {
+    return value;
   }
-
-  // Handle IIFE or anonymous functions
-  if (fn.startsWith('function') || fn.startsWith('()')) {
-    return `(${fn})()`;
-  }
-
-  // Simple statement-like functions
-  return fn;
-};
+  const isAsync = Object.prototype.toString.call(value) === '[object AsyncFunction]';
+  return isAsync ? value().then(() => true) : value();
+})((${fn}
+))`;
 
 export const waitForFunction = async (
   page: Page,
