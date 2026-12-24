@@ -50,6 +50,14 @@ import path from 'path';
 import { realpathSync } from 'fs';
 import si from 'systeminformation';
 
+const restrictedChromiumSwitches = new Set([
+  '--gpu-launcher',
+  '--renderer-cmd-prefix',
+  '--utility-cmd-prefix',
+  '--zygote-cmd-prefix',
+  '--browser-subprocess-path',
+]);
+
 // Synchronous (no await) so two concurrent launches naming the same path
 // can't interleave between resolving it and reserving it. Walks up to the
 // nearest existing ancestor to resolve any symlink in it, since a path that
@@ -1111,6 +1119,38 @@ export class BrowserManager {
       throw new BadRequest(
         `Error parsing launch-options: ${err}. Launch options must be a JSON or base64-encoded JSON object`,
       );
+    }
+
+    const requestArgs = parsedLaunchOptions?.args;
+    if (
+      requestArgs != null &&
+      (Browser === ChromiumCDP ||
+        Browser.prototype instanceof ChromiumCDP ||
+        Browser === ChromiumPlaywright ||
+        Browser.prototype instanceof ChromiumPlaywright)
+    ) {
+      if (
+        !Array.isArray(requestArgs) ||
+        requestArgs.some((arg) => typeof arg !== 'string')
+      ) {
+        throw new BadRequest('Launch args must be an array of strings');
+      }
+      for (const arg of requestArgs) {
+        // Chromium also trims U+0085 on Windows; String#trim does not.
+        // Linear-time: no regex over attacker-sized whitespace runs.
+        const flag = arg
+          .replaceAll('\u0085', ' ')
+          .trim()
+          .split('=', 1)[0]
+          .replace(/^-(?!-)/, '--');
+        const switchName =
+          process.platform === 'win32'
+            ? flag.replace(/^\//, '--').toLowerCase()
+            : flag;
+        if (restrictedChromiumSwitches.has(switchName)) {
+          throw new BadRequest('Unsupported Chromium launch argument');
+        }
+      }
     }
 
     const routerOptions =
