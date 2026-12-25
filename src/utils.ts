@@ -725,22 +725,24 @@ export const queryParamsToObject = (
     {} as ReturnType<typeof queryParamsToObject>,
   );
 
-const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-
-const wrapUserFunction = (fn: string) => {
-  // Handle async definitions
-  if (fn.includes('async') || fn.includes('await')) {
-    return new AsyncFunction(`await (${fn})(); return true`);
+// Evaluates `fn` in the page. If it defines a function, that function is
+// called: a sync one counts for the value it returns, an async one is awaited
+// and then counts as met. Anything else is used as it is, including existing
+// functions such as `window.jQuery`, whose source isn't part of `fn`. A bound
+// function hides its source, so there the call to `.bind` has to be in `fn`.
+const wrapUserFunction = (fn: string) => `((value) => {
+  const fn = ${JSON.stringify(fn)};
+  const isDefinition =
+    typeof value === 'function' &&
+    (fn.includes(String(value)) ||
+      (String(value.name).startsWith('bound ') && fn.includes('.bind(')));
+  if (!isDefinition) {
+    return value;
   }
-
-  // Handle IIFE or anonymous functions
-  if (fn.startsWith('function') || fn.startsWith('()')) {
-    return `(${fn})()`;
-  }
-
-  // Simple statement-like functions
-  return fn;
-};
+  const isAsync = Object.prototype.toString.call(value) === '[object AsyncFunction]';
+  return isAsync ? value().then(() => true) : value();
+})((${fn}
+))`;
 
 export const waitForFunction = async (
   page: Page,

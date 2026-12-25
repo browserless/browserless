@@ -17,6 +17,7 @@ import {
   makeDefaultScreenInfoArg,
   markSocketAsProxied,
   toSetContentOptions,
+  waitForFunction,
   writeResponse,
 } from '@browserless.io/browserless';
 import { Page } from 'puppeteer-core';
@@ -327,6 +328,112 @@ describe('Utils', () => {
           waitUntil: ['networkidle0', 'networkidle2'],
         }),
       ).to.deep.equal({});
+    });
+  });
+
+  describe('#waitForFunction', () => {
+    // Evaluates the predicate the way the page would: functions are called,
+    // strings are evaluated as expressions in the global scope.
+    const evaluatePredicate = async (fn: string): Promise<unknown> => {
+      let predicate: unknown;
+      const page = {
+        waitForFunction: (arg: unknown) => {
+          predicate = arg;
+          return Promise.resolve();
+        },
+      } as unknown as Page;
+      await waitForFunction(page, { fn });
+      const g = globalThis as unknown as { document?: unknown };
+      const previous = g.document;
+      g.document = { querySelector: () => null };
+      try {
+        return typeof predicate === 'function'
+          ? await predicate()
+          : (0, eval)(predicate as string);
+      } finally {
+        g.document = previous;
+      }
+    };
+
+    it('evaluates a sync function that mentions async for its own value', async () => {
+      expect(
+        await evaluatePredicate(
+          '() => document.querySelector(".async-loaded") !== null',
+        ),
+      ).to.equal(false);
+    });
+
+    it('evaluates a plain expression that mentions async or await for its own value', async () => {
+      expect(
+        await evaluatePredicate(
+          'document.querySelector(".async-loaded") !== null',
+        ),
+      ).to.equal(false);
+      expect(
+        await evaluatePredicate('document.querySelector("#await-me") !== null'),
+      ).to.equal(false);
+    });
+
+    it('awaits async function definitions and treats them as met', async () => {
+      const definitions = [
+        'async () => { await Promise.resolve(); return false; }',
+        '  async function () { return false; }',
+        '(async () => false)',
+        '/* wait */ async () => false',
+        '// wait\r\nasync () => false',
+        'async /* wait */ () => false',
+        'async π => false',
+        'async () => false // wait',
+      ];
+      for (const fn of definitions) {
+        expect(await evaluatePredicate(fn), fn).to.equal(true);
+      }
+    });
+
+    it('calls sync function definitions and uses the value they return', async () => {
+      const definitions = [
+        '() => false',
+        ' () => false',
+        'function () { return false; }',
+        'asyncEl => false',
+        '() => new Promise(async (resolve) => resolve(false))',
+      ];
+      for (const fn of definitions) {
+        expect(await evaluatePredicate(fn), fn).to.equal(false);
+      }
+    });
+
+    it('uses the resolved value of an async function that is already called', async () => {
+      expect(await evaluatePredicate('(async () => false)()')).to.equal(false);
+    });
+
+    it('calls definitions that are bound in the expression', async () => {
+      expect(
+        await evaluatePredicate('function () { return false; }.bind(null)'),
+      ).to.equal(false);
+      expect(await evaluatePredicate('(() => false).bind(null)')).to.equal(
+        false,
+      );
+      expect(
+        await evaluatePredicate('(async () => false).bind(null)'),
+      ).to.equal(true);
+    });
+
+    it('does not call an existing function that the expression refers to', async () => {
+      const g = globalThis as unknown as { library?: () => never };
+      const library = () => {
+        throw new Error('should not be called');
+      };
+      try {
+        for (const existing of [library, library.bind(null)]) {
+          g.library = existing;
+          expect(await evaluatePredicate('globalThis.library')).to.equal(
+            existing,
+          );
+        }
+      } finally {
+        delete g.library;
+      }
     });
   });
 });
