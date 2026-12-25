@@ -35,13 +35,17 @@ class CDP extends EventEmitter {
 }
 
 class API extends BQLBrowserAPI {
-  constructor(readonly client = new CDP()) {
+  constructor(
+    readonly client = new CDP(),
+    reportFileChoosers?: boolean,
+  ) {
     super({
       browser: {} as any,
       config: {} as any,
       logger: { error: Sinon.stub() } as any,
       req: {} as any,
       blockConsentModals: false,
+      reportFileChoosers,
     });
     this.mainCDP = client as any;
     this.browserCDP = client as any;
@@ -56,6 +60,71 @@ class API extends BQLBrowserAPI {
     return this.events.listenerCount(event);
   }
 }
+
+test('file chooser interception and the reply round trip are opt-in', async () => {
+  const api = new API();
+  await api.setup();
+  assert.ok(
+    !api.client.calls.some(
+      ({ method }) => method === 'Page.setInterceptFileChooserDialog',
+    ),
+  );
+  api.client.calls.length = 0;
+  await api.settleFileChooser();
+  assert.deepEqual(api.client.calls, []);
+});
+
+test('file chooser notices report support without exposing the input id', async () => {
+  const api = new API(new CDP(), true);
+  await api.setup();
+  api.client.emit('Page.fileChooserOpened', {
+    backendNodeId: 123,
+    mode: 'selectMultiple',
+  });
+  assert.deepEqual(api.takeNotices(), {
+    fileChoosers: [{ multiple: true, supported: true }],
+  });
+  assert.equal(api.takeFileChooser()?.backendNodeId, 123);
+  assert.deepEqual(api.takeNotices(), {});
+  api.client.emit('Page.fileChooserOpened', { mode: 'selectSingle' });
+  assert.deepEqual(api.takeNotices(), {
+    fileChoosers: [{ multiple: false, supported: false }],
+  });
+  assert.equal(api.takeFileChooser(), undefined);
+  api.client.emit('Page.fileChooserOpened', {
+    backendNodeId: 456,
+    mode: 'selectSingle',
+  });
+  api.client.emit('Page.frameNavigated', { frame: { id: 'next' } });
+  assert.equal(api.takeFileChooser(), undefined);
+  api.client.emit('Page.fileChooserOpened', {
+    backendNodeId: 789,
+    mode: 'selectSingle',
+  });
+  api.mainCDP = new CDP('other-tab') as unknown as typeof api.mainCDP;
+  assert.equal(api.takeFileChooser(), undefined);
+});
+
+test('a background picker does not replace or obscure the active picker', async () => {
+  const api = new API(new CDP(), true);
+  const background = new CDP('background');
+  api.mainCDP = background as unknown as typeof api.mainCDP;
+  await api.setup();
+  api.mainCDP = api.client as unknown as typeof api.mainCDP;
+  await api.setup();
+  api.client.emit('Page.fileChooserOpened', {
+    backendNodeId: 123,
+    mode: 'selectMultiple',
+  });
+  background.emit('Page.fileChooserOpened', {
+    backendNodeId: 456,
+    mode: 'selectSingle',
+  });
+  assert.equal(api.takeFileChooser()?.backendNodeId, 123);
+  assert.deepEqual(api.takeNotices(), {
+    fileChoosers: [{ multiple: true, supported: true }],
+  });
+});
 
 test('subclass JavaScript policy follows the core execution setting', async () => {
   class PolicyAPI extends API {

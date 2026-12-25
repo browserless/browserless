@@ -77,6 +77,26 @@ describe('Chromium agent WebSocket', function () {
         res.end('<textarea id="tinymce">Fixture text</textarea>');
         return;
       }
+      if (req.url === '/pickers') {
+        res.end(`<title>File picker fixture</title>
+          <style>body { margin: 0 } input, button { display: block; height: 32px; box-sizing: border-box } [hidden] { display: none }</style>
+          <input id="single" type="file">
+          <button onclick="document.querySelector('#multiple').click()">Choose files</button>
+          <button onclick="showOpenFilePicker().catch(() => {})">Open file</button>
+          <input id="multiple" type="file" multiple hidden>
+          <div id="host"></div>
+          <input id="directory" type="file" webkitdirectory>
+          <input id="directories" type="file" webkitdirectory multiple>
+          <script>
+            const root = host.attachShadow({ mode: 'open' });
+            root.innerHTML = '<input type="file" style="height:32px;box-sizing:border-box;display:block">';
+            window.hostEvents = [];
+            for (const type of ['input', 'change']) {
+              host.addEventListener(type, event => hostEvents.push([event.type, event.composedPath()[0].files[0].name]));
+            }
+          </script>`);
+        return;
+      }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
         <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
         <button id="save" class="primary">Publish</button>
@@ -327,6 +347,127 @@ describe('Chromium agent WebSocket', function () {
       const { error } = await call('click', { selector: '< #tinymce' });
       assert.equal(error.code, 'INVALID_PARAMS');
       assert.match(error.message, /Deep iframe selectors are not supported/);
+    } finally {
+      client.terminate();
+      await app.getLifecycle().whenIdle();
+    }
+  });
+
+  it('reports file pickers on the click reply and fills them without selectors', async () => {
+    const client = new WebSocket(`${endpoint}?token=${token}&timeout=60000`, {
+      headers: { 'x-browserless-max-file-size-mb': '1' },
+    });
+    try {
+      await once(client, 'open');
+      let id = 0;
+      const call = async (method: string, params = {}) => {
+        const reply = once(client, 'message');
+        client.send(JSON.stringify({ id: ++id, method, params }));
+        const [data] = await reply;
+        const frame = JSON.parse(String(data));
+        assert.equal(frame.id, id);
+        return frame;
+      };
+      const files = [{ name: 'one.txt', content: 'Zmlyc3Q=' }];
+      const pair = [...files, { name: 'two.txt', content: 'c2Vjb25k' }];
+      const unavailable = async () => {
+        const { error } = await call('uploadFile', { files });
+        assert.equal(error.code, 'INVALID_PARAMS');
+        assert.match(error.message, /when no file picker is waiting/);
+      };
+      const click = async (y: number, multiple: boolean, supported = true) => {
+        const reply = await call('click', { x: 20, y });
+        assert.equal(reply.error, undefined);
+        assert.deepEqual(reply.fileChoosers, [{ multiple, supported }]);
+      };
+      const readFiles = async (selector: string) => {
+        const { result } = await call('evaluate', {
+          content: `Promise.all(Array.from(document.querySelector('${selector}').files, async file => [file.name, await file.text()]))`,
+        });
+        return result.value;
+      };
+
+      assert.equal(
+        (await call('goto', { url: `${fixtureUrl}/pickers` })).result.status,
+        200,
+      );
+      for (let i = 0; i < 20; i++) await click(16, false);
+      assert.deepEqual((await call('uploadFile', { files: pair })).result, {
+        ok: false,
+        error: 'SingleFileOnly',
+      });
+      assert.deepEqual(await readFiles('#single'), []);
+      await unavailable();
+      await click(16, false);
+      for (const params of [{}, { files: [] }]) {
+        assert.match(
+          (await call('uploadFile', params)).error.message,
+          /non-empty "files" array/,
+        );
+      }
+      const huge = [
+        { content: Buffer.alloc(1024 * 1024 + 3).toString('base64') },
+      ];
+      assert.equal(
+        (await call('uploadFile', { files: huge })).result.error,
+        'FileTooLarge',
+      );
+      assert.deepEqual((await call('uploadFile', { files })).result, {
+        ok: true,
+      });
+      assert.deepEqual(await readFiles('#single'), [['one.txt', 'first']]);
+      await unavailable();
+
+      await click(48, true);
+      assert.deepEqual((await call('uploadFile', { files: pair })).result, {
+        ok: true,
+      });
+      assert.deepEqual(await readFiles('#multiple'), [
+        ['one.txt', 'first'],
+        ['two.txt', 'second'],
+      ]);
+      await click(80, false, false);
+      await unavailable();
+
+      await click(112, false);
+      assert.deepEqual((await call('uploadFile', { files })).result, {
+        ok: true,
+      });
+      assert.deepEqual(
+        (await call('evaluate', { content: 'window.hostEvents' })).result.value,
+        [['input', 'one.txt']],
+      );
+
+      for (const [y, selector] of [
+        [144, '#directory'],
+        [176, '#directories'],
+      ] as const) {
+        assert.equal((await call('click', { x: 20, y })).error, undefined);
+        assert.deepEqual((await call('uploadFile', { files })).result, {
+          ok: false,
+          error: 'DirectoryPickerUnsupported',
+        });
+        assert.deepEqual(await readFiles(selector), []);
+        await unavailable();
+      }
+
+      for (const back of [false, true]) {
+        await click(16, false);
+        assert.equal(
+          (await call('goto', { url: `${fixtureUrl}/editor` })).result.status,
+          200,
+        );
+        if (back) assert.equal((await call('back')).error, undefined);
+        await unavailable();
+        if (!back) assert.equal((await call('back')).error, undefined);
+      }
+
+      await call('evaluate', {
+        content:
+          'setTimeout(() => { const end = performance.now() + 3000; while (performance.now() < end) {} }, 50)',
+      });
+      await delay(100);
+      assert.equal((await call('title')).result.title, 'File picker fixture');
     } finally {
       client.terminate();
       await app.getLifecycle().whenIdle();

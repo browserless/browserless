@@ -143,6 +143,7 @@ export default class ChromiumAgentWebsocketRoute extends BrowserWebsocketRoute<C
             logger,
             blockConsentModals: false,
             closeOnPageDisconnect: false,
+            reportFileChoosers: true,
           });
           const agent = new AgentAPI(
             context,
