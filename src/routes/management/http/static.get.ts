@@ -26,6 +26,9 @@ const isWithin = (root: string, file: string): boolean => {
   );
 };
 
+const encodePathname = (pathname: string): string =>
+  pathname.split('/').map(encodeURIComponent).join('/');
+
 const findFiles = async (
   root: string,
   pathname: string,
@@ -148,7 +151,9 @@ export default class StaticGetRoute extends HTTPRoute {
         `No route or file found for resource ${req.method}: ${pathname}`,
       );
     }
-    const normalizedPath = path.posix.normalize(filePath.replace(/\\/g, '/'));
+    const normalizedPath = path.posix.normalize(
+      filePath.split(path.sep).join('/'),
+    );
 
     // The reset script reads the token from location.search, so check the
     // `?token=` the client sent (kept as req.queryToken, since
@@ -185,9 +190,9 @@ export default class StaticGetRoute extends HTTPRoute {
       return;
     }
 
+    const lowerPath = normalizedPath.toLowerCase();
     if (
-      (normalizedPath === '/debugger' ||
-        normalizedPath.startsWith('/debugger/')) &&
+      (lowerPath === '/debugger' || lowerPath.startsWith('/debugger/')) &&
       !(await config.hasDebugger())
     ) {
       throw new NotFound(
@@ -214,13 +219,7 @@ export default class StaticGetRoute extends HTTPRoute {
 
     const [{ candidate, resolved }] = files;
 
-    // If we resolved to a directory's index.html but the pathname lacks a
-    // trailing slash, redirect so relative asset URLs resolve correctly.
-    if (
-      path.basename(candidate) === 'index.html' &&
-      !filePath.endsWith('/') &&
-      !filePath.endsWith('/index.html')
-    ) {
+    const redirectTo = (targetPathname: string) => {
       // moveTokenToHeader() strips ?token= from req.parsed.search, so re-add
       // it from req.queryToken. Without one, keep the query string as sent.
       let search = req.parsed.search;
@@ -229,9 +228,40 @@ export default class StaticGetRoute extends HTTPRoute {
         params.set('token', req.queryToken);
         search = `?${params}`;
       }
-      const location = req.parsed.pathname + '/' + search;
-      res.writeHead(301, { Location: location });
+      res.writeHead(301, { Location: targetPathname + search });
       res.end();
+    };
+
+    // The bundled debugger UI's router.js and localStorage key read raw
+    // location.pathname, so encoded or non-canonical aliases must redirect to
+    // the canonical path before serving or injecting the token-reset script.
+    if (
+      DEBUGGER_INDEX_PATHS.has(normalizedPath) &&
+      pathname !== normalizedPath
+    ) {
+      redirectTo(normalizedPath);
+      return;
+    }
+
+    // If we resolved to a directory's index.html but the browser-visible URL
+    // lacks a literal trailing slash (or hides a directory separator behind
+    // percent-encoding), redirect so relative asset URLs resolve correctly.
+    const hasEncodedSeparator =
+      /%2f/i.test(pathname) || (path.sep === '\\' && /%5c/i.test(pathname));
+    const rawTail = pathname.slice(pathname.lastIndexOf('/') + 1);
+    const hasValidRawIndexPath =
+      !hasEncodedSeparator &&
+      (rawTail === '' || decodeURIComponent(rawTail) === 'index.html');
+    if (path.basename(candidate) === 'index.html' && !hasValidRawIndexPath) {
+      const targetPath = hasEncodedSeparator
+        ? encodePathname(
+            normalizedPath.endsWith('/') ||
+              normalizedPath.endsWith('/index.html')
+              ? normalizedPath
+              : `${normalizedPath}/`,
+          )
+        : `${pathname}/`;
+      redirectTo(targetPath);
       return;
     }
 

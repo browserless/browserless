@@ -14,6 +14,7 @@ describe('Static file names', function () {
   let staticDir: string;
   let server: http.Server;
   let port: number;
+  let debuggerEnabled = false;
 
   before(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'browserless-static-names-'));
@@ -24,19 +25,35 @@ describe('Static file names', function () {
     await writeFile(path.join(staticDir, 'my report.txt'), 'spaced');
     await writeFile(path.join(staticDir, 'café.txt'), 'accented');
     await writeFile(path.join(staticDir, 'sub dir', 'index.html'), 'index');
-    await writeFile(path.join(staticDir, 'debugger', 'index.html'), 'debugger');
+    await writeFile(
+      path.join(staticDir, 'debugger', 'index.html'),
+      '<html><head><title>Debugger</title></head><body>debugger</body></html>',
+    );
+    if (process.platform !== 'win32') {
+      await writeFile(
+        path.join(staticDir, 'debugger\\index.html'),
+        'literal-backslash',
+      );
+    }
     await writeFile(path.join(root, 'secret.txt'), 'secret');
 
     const config = new Config();
     config.setStatic(staticDir);
-    config.hasDebugger = async () => false;
+    config.setToken('TEST_TOKEN');
+    config.hasDebugger = async () => debuggerEnabled;
     const route = new (
       StaticGetRoute as unknown as new (...args: unknown[]) => StaticGetRoute
     )(null, config, null, null, null, null, null);
 
     server = http.createServer(async (req, res) => {
       const request = req as Request;
-      request.parsed = new URL(req.url ?? '/', 'http://localhost');
+      const parsed = new URL(req.url ?? '/', 'http://localhost');
+      const queryToken = parsed.searchParams.get('token');
+      if (queryToken !== null) {
+        request.queryToken = queryToken;
+        parsed.searchParams.delete('token');
+      }
+      request.parsed = parsed;
       try {
         await route.handler(request, res, new Logger('static-spec'));
       } catch (e) {
@@ -46,6 +63,10 @@ describe('Static file names', function () {
     });
     await new Promise<void>((resolve) => server.listen(0, resolve));
     port = (server.address() as AddressInfo).port;
+  });
+
+  beforeEach(() => {
+    debuggerEnabled = false;
   });
 
   after(async () => {
@@ -94,6 +115,9 @@ describe('Static file names', function () {
 
   it('does not let percent-encoding bypass the disabled debugger guard', async () => {
     expect((await get('/%64ebugger/')).status).to.equal(404);
+    expect((await get('/%44ebugger/index.html')).status).to.equal(404);
+    expect((await get('/Debugger/')).status).to.equal(404);
+    expect((await get('/%2fdebugger/index.html')).status).to.equal(404);
     expect((await get('/debugger%2findex.html')).status).to.equal(404);
     expect((await get('/sub%20dir/..%2fdebugger/')).status).to.equal(404);
   });
@@ -102,5 +126,62 @@ describe('Static file names', function () {
     const r = await get('/sub%20dir/index%2ehtml');
     expect(r.status).to.equal(200);
     expect(await r.text()).to.equal('index');
+  });
+
+  it('redirects encoded directory separators to literal separators for index.html', async () => {
+    const trailingEncoded = await get('/sub%20dir%2f');
+    expect(trailingEncoded.status).to.equal(301);
+    expect(trailingEncoded.headers.get('location')).to.equal('/sub%20dir/');
+
+    const indexEncoded = await get('/sub%20dir%2findex.html');
+    expect(indexEncoded.status).to.equal(301);
+    expect(indexEncoded.headers.get('location')).to.equal(
+      '/sub%20dir/index.html',
+    );
+
+    const bothEncoded = await get('/sub%20dir%2findex%2ehtml');
+    expect(bothEncoded.status).to.equal(301);
+    expect(bothEncoded.headers.get('location')).to.equal(
+      '/sub%20dir/index.html',
+    );
+  });
+
+  it('redirects encoded debugger index paths to the canonical URL while preserving token', async () => {
+    debuggerEnabled = true;
+
+    const encodedIndex = await get('/debugger/index%2ehtml?token=TEST_TOKEN');
+    expect(encodedIndex.status).to.equal(301);
+    expect(encodedIndex.headers.get('location')).to.equal(
+      '/debugger/index.html?token=TEST_TOKEN',
+    );
+    expect(encodedIndex.headers.get('cache-control')).to.equal('no-store');
+
+    const canonical = await get('/debugger/index.html?token=TEST_TOKEN');
+    expect(canonical.status).to.equal(200);
+    expect(canonical.headers.get('cache-control')).to.equal('no-store');
+    expect(await canonical.text()).to.include('browserless-debugger:');
+
+    const encodedDir = await get('/%64ebugger/?token=TEST_TOKEN&foo=1');
+    expect(encodedDir.status).to.equal(301);
+    expect(encodedDir.headers.get('location')).to.equal(
+      '/debugger/?foo=1&token=TEST_TOKEN',
+    );
+    expect(encodedDir.headers.get('cache-control')).to.equal('no-store');
+  });
+
+  it('keeps literal backslashes in POSIX filenames distinct from debugger paths', async function () {
+    if (process.platform === 'win32') {
+      this.skip();
+    }
+
+    const disabledRes = await get('/debugger%5cindex.html');
+    expect(disabledRes.status).to.equal(200);
+    expect(await disabledRes.text()).to.equal('literal-backslash');
+
+    debuggerEnabled = true;
+    const enabledRes = await get('/debugger%5cindex.html?token=TEST_TOKEN');
+    expect(enabledRes.status).to.equal(200);
+    expect(enabledRes.headers.get('cache-control')).to.equal(null);
+    expect(await enabledRes.text()).to.equal('literal-backslash');
   });
 });
