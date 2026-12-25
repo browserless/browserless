@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.68.1](https://github.com/browserless/browserless/compare/v2.68.0...v2.68.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* answer page dialogs so the agent and BrowserQL don't freeze ([#5790](https://github.com/browserless/browserless/issues/5790)) ([e97dfd7](https://github.com/browserless/browserless/commit/e97dfd70e961c1c34426c58eb2f6da3c60b47df3))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `26.3.0`
+- playwright-core: `1.66.1`, `1.65.2`, `1.64.1`, `1.63.0`, and `1.62.1`.
+- Chromium: `161.0.8219.4`
+- Chrome: `159.0.8154.112` (amd64 only)
+- Firefox: `162.0.1`
+- Webkit: `27.2`
+- Edge: `159.0.4402.72` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.68.0](https://github.com/browserless/browserless/compare/v2.67.0...v2.68.0) (2026-12-25)
 
 
