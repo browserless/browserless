@@ -492,16 +492,14 @@ export class AgentAPI<C extends Context = Context> {
     const msg = parseEnvelope(data, this.client);
     if (!msg) return;
     if (!this.isKnownMethod(msg.method)) {
-      this.client.send(
-        JSON.stringify({
-          id: msg.id,
-          error: {
-            code: AgentErrorCode.UNKNOWN_METHOD,
-            message: `Unknown method: ${msg.method}${this.unknownMethodHint()}`,
-            retryable: false,
-          },
-        }),
-      );
+      this.send({
+        id: msg.id,
+        error: {
+          code: AgentErrorCode.UNKNOWN_METHOD,
+          message: `Unknown method: ${msg.method}${this.unknownMethodHint()}`,
+          retryable: false,
+        },
+      });
       return;
     }
     if (!this.ossLimits) {
@@ -1151,7 +1149,10 @@ export class AgentAPI<C extends Context = Context> {
   ): void | Promise<void> {
     if (this.client.readyState === WebSocket.OPEN) {
       if (method === 'getDownloads') this.assertCapture();
-      const frame = JSON.stringify(this.redact(payload, method));
+      const notices = this.context.startedBrowser?.()?.takeNotices?.();
+      const frame = JSON.stringify(
+        this.redact({ ...payload, ...notices }, method),
+      );
       const result = payload.result;
       const cleanup =
         method === 'getDownloads' &&

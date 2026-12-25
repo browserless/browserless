@@ -57,6 +57,73 @@ class API extends BQLBrowserAPI {
   }
 }
 
+test('answers page dialogs during setup and retains only bounded notices', async () => {
+  const api = new API();
+  const url = `https://example.com/${'u'.repeat(3000)}`;
+  const long = 'x'.repeat(3000);
+  const open = (type: string, message: string) =>
+    api.client.emit('Page.javascriptDialogOpening', {
+      type,
+      message,
+      url,
+      defaultPrompt: long,
+    });
+  api.client.handler = (method) => {
+    if (method === 'Page.enable') open('alert', 'first');
+    if (method === 'Page.handleJavaScriptDialog')
+      throw new Error('No dialog is showing');
+  };
+  await api.setup();
+  open('beforeunload', '');
+  for (let i = 0; i < 18; i++) open('confirm', `Confirm ${i}`);
+  open('prompt', long);
+  assert.deepEqual(
+    api.client.calls
+      .filter(({ method }) => method === 'Page.handleJavaScriptDialog')
+      .map(({ params }) => params.accept),
+    [true, true, ...Array<boolean>(19).fill(false)],
+  );
+  const { dialogs } = api.takeNotices();
+  assert.equal(dialogs.length, 20);
+  assert.deepEqual(dialogs[0], {
+    type: 'beforeunload',
+    message: '',
+    url: url.slice(0, 2000),
+    accepted: true,
+  });
+  assert.deepEqual(dialogs.at(-1), {
+    type: 'prompt',
+    message: 'x'.repeat(2000),
+    url: url.slice(0, 2000),
+    accepted: false,
+    defaultPrompt: 'x'.repeat(2000),
+  });
+  assert.deepEqual(api.takeNotices(), {});
+  await api.close();
+});
+
+test('neither answers nor reports dialogs owned by another client', async () => {
+  class ExternalDialogOwner extends API {
+    protected override dialogAnswer() {
+      return null;
+    }
+  }
+  const api = new ExternalDialogOwner();
+  await api.setup();
+  api.client.emit('Page.javascriptDialogOpening', {
+    type: 'alert',
+    message: 'Owned',
+    url: 'https://example.com/',
+  });
+  assert.ok(
+    !api.client.calls.some(
+      ({ method }) => method === 'Page.handleJavaScriptDialog',
+    ),
+  );
+  assert.deepEqual(api.takeNotices(), {});
+  await api.close();
+});
+
 test('subclass JavaScript policy follows the core execution setting', async () => {
   class PolicyAPI extends API {
     scriptsAllowed() {

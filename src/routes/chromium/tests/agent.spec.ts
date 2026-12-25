@@ -77,6 +77,14 @@ describe('Chromium agent WebSocket', function () {
         res.end('<textarea id="tinymce">Fixture text</textarea>');
         return;
       }
+      if (req.url === '/dialogs') {
+        res.end(`<title>Dialogs</title><script>alert('Loaded')</script>
+          <button id="alert" onclick="alert('Hello')">Alert</button>
+          <button id="confirm" onclick="this.textContent = confirm('Continue?')">Confirm</button>
+          <button id="prompt" onclick="this.textContent = String(prompt('Name?', 'Guest'))">Prompt</button>
+          <input id="edit" oninput="window.onbeforeunload = () => true">`);
+        return;
+      }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
         <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
         <button id="save" class="primary">Publish</button>
@@ -126,6 +134,10 @@ describe('Chromium agent WebSocket', function () {
     }
     assert.equal(manifest.capabilities['rest-live-viewer']?.available, false);
     assert.notEqual(manifest.capabilities['secret-capture']?.available, true);
+    assert.deepEqual(manifest.capabilities.dialogs, {
+      available: true,
+      primitives: [],
+    });
     assert.equal(launches, initial);
   });
 
@@ -136,6 +148,88 @@ describe('Chromium agent WebSocket', function () {
       await assert.rejects(once(client, 'open'), /401/);
     }
     assert.equal(launches, initial);
+  });
+
+  it('answers page dialogs without blocking agent commands', async () => {
+    const url = `${fixtureUrl}/dialogs`;
+    const client = new WebSocket(`${endpoint}?token=${token}`);
+    try {
+      await once(client, 'open');
+      let id = 0;
+      const call = async (method: string, params = {}) => {
+        const reply = once(client, 'message', {
+          signal: AbortSignal.timeout(5000),
+        });
+        client.send(JSON.stringify({ id: ++id, method, params }));
+        const [data] = await reply;
+        const frame = JSON.parse(String(data));
+        assert.equal(frame.id, id);
+        return frame;
+      };
+
+      const loaded = await call('goto', { url });
+      assert.equal(loaded.result?.status, 200);
+      assert.deepEqual(loaded.dialogs, [
+        { type: 'alert', message: 'Loaded', url, accepted: true },
+      ]);
+      for (const [type, message, accepted, text] of [
+        ['alert', 'Hello', true, 'Alert'],
+        ['confirm', 'Continue?', false, 'false'],
+        ['prompt', 'Name?', false, 'null'],
+      ] as const) {
+        const selector = `#${type}`;
+        const clicked = await call('click', { selector });
+        assert.equal(clicked.error, undefined);
+        assert.deepEqual(clicked.dialogs, [
+          {
+            type,
+            message,
+            url,
+            accepted,
+            ...(type === 'prompt' && { defaultPrompt: 'Guest' }),
+          },
+        ]);
+        const read = await call('text', { selector });
+        assert.equal(read.result.text, text);
+        assert.equal('dialogs' in read, false);
+      }
+      const failed = await call('evaluate', {
+        content: "alert('Before error'); throw new Error('fixture error')",
+      });
+      assert.match(failed.error.message, /fixture error/);
+      assert.deepEqual(failed.dialogs, [
+        { type: 'alert', message: 'Before error', url, accepted: true },
+      ]);
+      assert.equal(
+        (await call('type', { selector: '#edit', text: 'a' })).error,
+        undefined,
+      );
+      const left = await call('goto', { url: fixtureUrl });
+      assert.equal(left.result?.status, 200);
+      assert.deepEqual(left.dialogs, [
+        { type: 'beforeunload', message: '', url, accepted: true },
+      ]);
+    } finally {
+      client.terminate();
+      await app.getLifecycle().whenIdle();
+    }
+  });
+
+  it('answers dialogs in BrowserQL over HTTP without including notices', async () => {
+    const url = `${fixtureUrl}/dialogs`;
+    const bql = endpoint.replace(/^ws:/, 'http:').replace(/agent$/, 'bql');
+    const response = await fetch(`${bql}?token=${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: `mutation { goto(url: ${JSON.stringify(url)}) { status } click(selector: "#alert") { selector } }`,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      data: { goto: { status: 200 }, click: { selector: '#alert' } },
+    });
   });
 
   it('runs ordered browser commands and returns a hint for unavailable methods', async () => {

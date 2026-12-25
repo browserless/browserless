@@ -8,6 +8,47 @@ import { AgentAPI } from './agent-api.js';
 import type { CommandRecord } from './types.js';
 
 describe('AgentAPI extension hooks', () => {
+  it('includes queued dialog notices in an unknown-method reply', () => {
+    const dialogs = [{ type: 'alert', message: 'Hello', accepted: true }];
+    let notices: { dialogs?: typeof dialogs } = { dialogs };
+    const replies: unknown[] = [];
+    const api = new AgentAPI(
+      {
+        getRequest: () => ({ headers: {} }),
+        startedBrowser: () => ({
+          takeNotices: () => {
+            const pending = notices;
+            notices = {};
+            return pending;
+          },
+        }),
+      } as unknown as Context,
+      {
+        readyState: 1,
+        send: (frame: string) => replies.push(JSON.parse(frame)),
+      } as never,
+      { info() {}, debug() {}, error() {} } as never,
+      {},
+      'target',
+      0,
+    );
+    const error = {
+      code: 'UNKNOWN_METHOD',
+      message:
+        'Unknown method: unsupported. This method may require Browserless cloud or enterprise.',
+      retryable: false,
+    };
+    for (const id of [1, 2]) {
+      api.handleMessage(
+        Buffer.from(JSON.stringify({ id, method: 'unsupported' })),
+      );
+    }
+    assert.deepEqual(replies, [
+      { id: 1, error, dialogs },
+      { id: 2, error },
+    ]);
+  });
+
   it('keeps completed downloads for the next reply when the current batch is full', async () => {
     const cdp = new EventEmitter();
     const replies = new EventEmitter();
