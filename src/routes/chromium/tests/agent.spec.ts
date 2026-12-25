@@ -77,6 +77,19 @@ describe('Chromium agent WebSocket', function () {
         res.end('<textarea id="tinymce">Fixture text</textarea>');
         return;
       }
+      if (req.url === '/keyboard') {
+        res.end(`<meta charset="utf-8">
+          <form><input id="first" value="hello world" autofocus><input id="second"><button>Submit</button></form>
+          <script>
+            window.keys = []; window.clicks = 0; window.submits = 0;
+            for (const type of ['keydown', 'keyup']) {
+              addEventListener(type, e => window.keys.push([type, e.key, e.code, e.keyCode, e.shiftKey]));
+            }
+            addEventListener('click', e => { if (e.detail > 0) window.clicks++; });
+            document.forms[0].onsubmit = e => { e.preventDefault(); window.submits++; };
+          </script>`);
+        return;
+      }
       res.end(`<button id="next" onclick="this.textContent='Clicked'">Next</button>
         <button id="save.primary" onclick="this.textContent='Saved'">Save draft</button>
         <button id="save" class="primary">Publish</button>
@@ -124,6 +137,10 @@ describe('Chromium agent WebSocket', function () {
     for (const name of ['snapshot', 'tabs', 'uploads', 'downloads']) {
       assert.equal(manifest.capabilities[name]?.available, true, name);
     }
+    assert.deepEqual(manifest.capabilities.keyboard, {
+      available: true,
+      primitives: ['pressKey'],
+    });
     assert.equal(manifest.capabilities['rest-live-viewer']?.available, false);
     assert.notEqual(manifest.capabilities['secret-capture']?.available, true);
     assert.equal(launches, initial);
@@ -331,6 +348,175 @@ describe('Chromium agent WebSocket', function () {
       client.terminate();
       await app.getLifecycle().whenIdle();
     }
+  });
+
+  it('drives a focused form with keyboard actions and literal typing', async () => {
+    const client = new WebSocket(`${endpoint}?token=${token}`);
+    try {
+      await once(client, 'open');
+      let id = 0;
+      const call = async (method: string, params: object) => {
+        const reply = once(client, 'message');
+        client.send(JSON.stringify({ id: ++id, method, params }));
+        const frame = JSON.parse(String((await reply)[0]));
+        assert.equal(frame.id, id);
+        return frame;
+      };
+      const run = async (method: string, params: object) => {
+        const frame = await call(method, params);
+        assert.equal(frame.error, undefined, JSON.stringify(frame.error));
+        return frame.result;
+      };
+      const read = async (content: string) =>
+        (await run('evaluate', { content })).value;
+      const press = (keys: string | string[], options = {}) =>
+        run('pressKey', { keys, ...options });
+      await run('goto', { url: `${fixtureUrl}/keyboard` });
+      assert.equal(await read('document.activeElement.id'), 'first');
+      for (const [params, message] of [
+        [{}, 'keys is required'],
+        [{ keys: ['Shift', 'Nope'] }, 'Unknown key: "Nope"'],
+        [
+          { keys: ['Enter'], action: 'hold' },
+          'action must be one of: press, down, up',
+        ],
+        [
+          { keys: ['Enter'], repeat: 1.5 },
+          'repeat must be a whole number from 1 to 100',
+        ],
+        [
+          { keys: ['Enter'], repeat: 101 },
+          'repeat must be a whole number from 1 to 100',
+        ],
+        [
+          { keys: ['Enter'], duration: -1 },
+          'Duration must be between 0 and 2147483647ms',
+        ],
+        [
+          { keys: ['Enter'], duration: 300001 },
+          'duration must be 300000ms or less',
+        ],
+        [
+          { keys: ['Shift'], action: 'down', repeat: 2 },
+          'repeat and duration must be used with action press',
+        ],
+        [
+          { keys: ['Shift'], action: 'up', duration: 0 },
+          'repeat and duration must be used with action press',
+        ],
+      ] as const) {
+        const { error } = await call('pressKey', params);
+        assert.equal(error?.code, 'INVALID_PARAMS');
+        assert.equal(error.message, message);
+      }
+      assert.deepEqual(await read('window.keys'), []);
+
+      if (process.platform !== 'darwin') {
+        await press(['Control', 'a']);
+        await press('Delete');
+        assert.equal(await read('document.querySelector("#first").value'), '');
+      }
+      for (const key of ['Enter', 'Escape', 'Tab', 'ArrowLeft', 'F5'])
+        await press(key);
+      assert.equal(await read('window.submits'), 1);
+      assert.equal(await read('document.activeElement.id'), 'second');
+      assert.deepEqual(
+        await read(
+          'window.keys.filter(e => e[0] === "keydown").slice(-5).map(e => e.slice(1, 4))',
+        ),
+        [
+          ['Enter', 'Enter', 13],
+          ['Escape', 'Escape', 27],
+          ['Tab', 'Tab', 9],
+          ['ArrowLeft', 'ArrowLeft', 37],
+          ['F5', 'F5', 116],
+        ],
+      );
+
+      await press('Shift', { action: 'down' });
+      await run('type', { text: 'aB!é', delay: [0, 0] });
+      assert.equal(
+        await read('document.querySelector("#second").value'),
+        'aB!é',
+      );
+      assert.deepEqual(
+        await read(
+          'window.keys.filter(e => e[0] === "keydown").slice(-4, -1).map(e => e.slice(1, 4))',
+        ),
+        [
+          ['a', 'KeyA', 65],
+          ['B', 'KeyB', 66],
+          ['!', 'Digit1', 49],
+        ],
+      );
+      await press('a');
+      await press('Shift', { action: 'up' });
+      await press('a');
+      assert.equal(
+        await read('document.querySelector("#second").value'),
+        'aB!éAa',
+      );
+      assert.deepEqual(
+        await read(
+          'window.keys.filter(e => e[0] === "keydown").slice(-2).map(e => [e[1], e[4]])',
+        ),
+        [
+          ['A', true],
+          ['a', false],
+        ],
+      );
+      assert.equal(await read('window.clicks'), 0);
+      await run('type', { selector: '#second', text: 'x', delay: [0, 0] });
+      assert.equal(await read('window.clicks'), 1);
+      assert.equal(
+        await read('document.querySelector("#second").value.length'),
+        7,
+      );
+
+      const start = performance.now();
+      await press('ArrowLeft', { repeat: 3, duration: 200 });
+      assert.ok(performance.now() - start >= 599);
+      assert.deepEqual(
+        await read('window.keys.slice(-6).map(e => [e[0], e[1]])'),
+        [
+          ['keydown', 'ArrowLeft'],
+          ['keyup', 'ArrowLeft'],
+          ['keydown', 'ArrowLeft'],
+          ['keyup', 'ArrowLeft'],
+          ['keydown', 'ArrowLeft'],
+          ['keyup', 'ArrowLeft'],
+        ],
+      );
+    } finally {
+      client.terminate();
+      await app.getLifecycle().whenIdle();
+    }
+  });
+
+  it('presses keys and types without a selector over BrowserQL HTTP', async () => {
+    const url = endpoint.replace(/^ws:/, 'http:').replace(/\/agent$/, '/bql');
+    const response = await fetch(`${url}?token=${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        query: `mutation {
+        goto(url: "${fixtureUrl}/keyboard") { status }
+        pressKey(keys: "Tab", action: null, repeat: null) { keys }
+        type(text: "typed", delay: [0, 0]) { text selector }
+        evaluate(content: "document.querySelector('#second').value") { value }
+      }`,
+      }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      data: {
+        goto: { status: 200 },
+        pressKey: { keys: ['Tab'] },
+        type: { text: 'typed', selector: null },
+        evaluate: { value: 'typed' },
+      },
+    });
+    await app.getLifecycle().whenIdle();
   });
 
   it('accepts a file larger than the default BrowserQL message limit', async () => {

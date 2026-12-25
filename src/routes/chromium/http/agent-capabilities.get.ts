@@ -20,6 +20,7 @@ const manifest: ResponseSchema = {
   route: '/chromium/agent',
   capabilities: {
     snapshot: { available: true, primitives: ['snapshot'] },
+    keyboard: { available: true, primitives: ['pressKey'] },
     'enterprise-session-options': { available: false, primitives: [] },
     'rest-live-viewer': { available: false, primitives: [] },
     tabs: {

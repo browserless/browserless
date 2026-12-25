@@ -1516,6 +1516,195 @@ test('typing dispatches key events so native keyboard listeners receive text', a
   assert.equal(keys[2].params.key, 'Enter');
 });
 
+test('presses a chord in order and releases it in reverse', async () => {
+  const api = new API();
+  assert.deepEqual((await api.pressKey({ keys: ['Control', 'a'] })).keys, [
+    'Control',
+    'a',
+  ]);
+  assert.deepEqual(
+    api.client.calls.map(({ params }) => [
+      params.type,
+      params.key,
+      params.modifiers,
+    ]),
+    [
+      ['rawKeyDown', 'Control', 2],
+      ['rawKeyDown', 'a', 2],
+      ['keyUp', 'a', 2],
+      ['keyUp', 'Control', 0],
+    ],
+  );
+});
+
+test('releases keys when part of a chord fails to dispatch', async () => {
+  const api = new API();
+  api.client.handler = (_method, params) => {
+    if (params.type === 'keyDown' && params.key === 'A') {
+      throw new Error('dispatch failed');
+    }
+  };
+  await assert.rejects(
+    api.pressKey({ keys: ['Shift', 'a'] }),
+    /dispatch failed/,
+  );
+  assert.deepEqual(
+    api.client.calls
+      .slice(-2)
+      .map(({ params }) => [params.type, params.key, params.modifiers]),
+    [
+      ['keyUp', 'A', 8],
+      ['keyUp', 'Shift', 0],
+    ],
+  );
+});
+
+test('continues releasing keys after a failed key-up and preserves the dispatch error', async () => {
+  const api = new API();
+  api.client.handler = (_method, params) => {
+    if (params.key === 'A') {
+      throw new Error(
+        params.type === 'keyUp' ? 'release failed' : 'dispatch failed',
+      );
+    }
+  };
+  await assert.rejects(
+    api.pressKey({ keys: ['Shift', 'a'] }),
+    /dispatch failed/,
+  );
+  assert.deepEqual(
+    api.client.calls
+      .slice(-2)
+      .map(({ params }) => [params.type, params.key, params.modifiers]),
+    [
+      ['keyUp', 'A', 8],
+      ['keyUp', 'Shift', 0],
+    ],
+  );
+});
+
+test('tracks held modifiers across calls and dispatches to the active tab', async () => {
+  class KeyboardAPI extends API {
+    get modifiers() {
+      return this.heldModifiers;
+    }
+  }
+  const api = new KeyboardAPI();
+  await api.pressKey({ keys: 'Shift', action: 'down' });
+  assert.equal(api.modifiers, 8);
+  const next = new CDP('next');
+  api.mainCDP = next as unknown as API['mainCDP'];
+  await api.pressKey({ keys: 'a' });
+  assert.equal(next.calls[0]?.params.text, 'A');
+  assert.equal(api.modifiers, 8);
+  await api.pressKey({ keys: 'Shift', action: 'up' });
+  assert.equal(api.modifiers, 0);
+});
+
+test('preserves a held modifier through chords and release of its other side', async () => {
+  const api = new API();
+  await api.pressKey({ keys: 'ShiftLeft', action: 'down' });
+  await api.pressKey({ keys: ['Shift', 'a'] });
+  assert.equal(
+    api.client.calls.some(
+      ({ params }) => params.type === 'keyUp' && params.code === 'ShiftLeft',
+    ),
+    false,
+  );
+  await api.pressKey({ keys: 'ShiftRight', action: 'down' });
+  await api.pressKey({ keys: 'ShiftRight', action: 'up' });
+  assert.equal(api.client.calls.at(-1)?.params.modifiers, 8);
+  await api.pressKey({ keys: 'b' });
+  await api.pressKey({ keys: 'Shift', action: 'up' });
+  await api.pressKey({ keys: 'c' });
+  assert.deepEqual(
+    api.client.calls.flatMap(({ params }) =>
+      params.text ? [params.text] : [],
+    ),
+    ['A', 'B', 'c'],
+  );
+});
+
+test('closing the API cancels a timed key hold without starting another repeat', async () => {
+  const api = new API();
+  const clock = Sinon.useFakeTimers();
+  try {
+    const pressing = api.pressKey({
+      keys: 'Enter',
+      duration: 300000,
+      repeat: 2,
+    });
+    let settled = false;
+    void pressing.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await clock.tickAsync(1);
+    assert.equal(api.client.calls.length, 1);
+    await api.close();
+    await clock.tickAsync(1);
+    assert.equal(settled, true);
+    await assert.rejects(pressing, /closed/i);
+    assert.deepEqual(
+      api.client.calls.map(({ params }) => params.type),
+      ['keyDown', 'keyUp'],
+    );
+  } finally {
+    clock.restore();
+  }
+});
+
+test('accepts the maximum repeat and hold values', async () => {
+  const api = new API();
+  const clock = Sinon.useFakeTimers();
+  try {
+    const pressing = api.pressKey({
+      keys: 'Enter',
+      repeat: 100,
+      duration: 300000,
+    });
+    await clock.tickAsync(299999);
+    assert.equal(api.client.calls.length, 1);
+    await clock.tickAsync(1);
+    assert.deepEqual(
+      api.client.calls.slice(0, 3).map(({ params }) => params.type),
+      ['keyDown', 'keyUp', 'keyDown'],
+    );
+    await clock.runAllAsync();
+    await pressing;
+    assert.equal(api.client.calls.length, 200);
+  } finally {
+    clock.restore();
+  }
+});
+
+test('types into the current tab and sends physical key codes without clicking', async () => {
+  const api = new API();
+  await api.type({ text: 'aB!é' });
+  assert.ok(
+    api.client.calls.every(({ method }) => method === 'Input.dispatchKeyEvent'),
+  );
+  assert.deepEqual(
+    api.client.calls
+      .filter(({ params }) => params.type === 'keyDown')
+      .map(({ params }) => [
+        params.text,
+        params.code,
+        params.windowsVirtualKeyCode,
+      ]),
+    [
+      ['a', 'KeyA', 65],
+      ['B', 'KeyB', 66],
+      ['!', 'Digit1', 49],
+      ['é', undefined, undefined],
+    ],
+  );
+});
+
 test('html with a selector returns its children rather than its wrapper', async () => {
   const api = new API();
   const node = {
