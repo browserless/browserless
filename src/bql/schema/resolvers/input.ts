@@ -9,6 +9,10 @@ export const input: Record<string, Resolver> = {
       selector: args.selector,
       checked: args.checked,
     }),
+  drag: async (_source, args, context) =>
+    (await context.getBrowser()).drag(args),
+  pointerPosition: async (_source, _args, context) =>
+    (await context.getBrowser()).pointerPosition(),
   hover: async (_source, args, context) =>
     (await context.getBrowser()).hover(args),
   type: async (_source, args, context) =>

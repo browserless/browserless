@@ -90,6 +90,15 @@ type Filter = {
   status?: number[];
   operator?: Operator;
 };
+const mouseButtons = { left: 1, right: 2, middle: 4, back: 8, forward: 16 };
+const modifierKeys = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
+type MouseButton = keyof typeof mouseButtons;
+type ClickAction = 'click' | 'down' | 'up';
+type Point = { x: number; y: number };
+type PointerOptions = {
+  coordinates?: 'css' | 'screenshot' | null;
+  modifiers?: (keyof typeof modifierKeys)[] | null;
+};
 type ElementArgs = {
   selector: string;
   cdp?: Connection;
@@ -322,33 +331,79 @@ export class BQLBrowserAPI {
       };
     },
   };
+  private pointers = new WeakMap<Connection, Point>();
+  private heldButtons = new WeakMap<Connection, MouseButton>();
+
+  /** Modifier keys held down by the keyboard actions (CDP bit field). */
+  protected heldModifiers = 0;
   protected inputDriver = {
-    move: async (cdp: Connection, x: number, y: number) => {
-      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    move: async (cdp: Connection, x: number, y: number, modifiers = 0) => {
+      const button = this.heldButtons.get(cdp);
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x,
+        y,
+        ...(button && { button, buttons: mouseButtons[button] }),
+        ...(modifiers && { modifiers }),
+      });
+      this.pointers.set(cdp, { x, y });
     },
     click: async (
       cdp: Connection,
       x: number,
       y: number,
       signal?: AbortSignal,
+      {
+        action = 'click',
+        button = 'left',
+        clickCount = 1,
+        modifiers = 0,
+      }: {
+        action?: ClickAction;
+        button?: MouseButton;
+        clickCount?: number;
+        modifiers?: number;
+      } = {},
     ) => {
       signal?.throwIfAborted();
-      await this.inputDriver.move(cdp, x, y);
+      const event = { x, y, button, ...(modifiers && { modifiers }) };
+      if (action === 'up') {
+        try {
+          await this.inputDriver.move(cdp, x, y, modifiers);
+        } finally {
+          if (this.heldButtons.get(cdp) === button)
+            this.heldButtons.delete(cdp);
+          await cdp.send('Input.dispatchMouseEvent', {
+            ...event,
+            type: 'mouseReleased',
+            clickCount,
+          });
+        }
+        return;
+      }
+      await this.inputDriver.move(cdp, x, y, modifiers);
       signal?.throwIfAborted();
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x,
-        y,
-        button: 'left',
-        clickCount: 1,
-      });
-      await cdp.send('Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x,
-        y,
-        button: 'left',
-        clickCount: 1,
-      });
+      for (
+        let count = action === 'down' ? clickCount : 1;
+        count <= clickCount;
+        count++
+      ) {
+        await cdp.send('Input.dispatchMouseEvent', {
+          ...event,
+          type: 'mousePressed',
+          clickCount: count,
+        });
+        if (action === 'down') {
+          this.heldButtons.set(cdp, button);
+          return;
+        }
+        await cdp.send('Input.dispatchMouseEvent', {
+          ...event,
+          type: 'mouseReleased',
+          clickCount: count,
+        });
+        if (this.heldButtons.get(cdp) === button) this.heldButtons.delete(cdp);
+      }
     },
     type: async (cdp: Connection, text: string, delay?: [number, number]) => {
       for (const character of text) {
@@ -1563,12 +1618,24 @@ export class BQLBrowserAPI {
     return value ? { ...value, cdp } : null;
   }
   public async click(
-    args: Partial<ElementArgs> & {
-      x?: number;
-      y?: number;
-      waitUntil?: string | null;
-    } = {},
+    args: Partial<ElementArgs> &
+      PointerOptions & {
+        x?: number;
+        y?: number;
+        waitUntil?: string | null;
+        button?: MouseButton | null;
+        action?: ClickAction | null;
+        clickCount?: number | null;
+      } = {},
   ) {
+    const button = this.mouseButton(args.button);
+    const action = args.action ?? 'click';
+    if (!['click', 'down', 'up'].includes(action))
+      throw new BadRequest('action must be one of: click, down, up');
+    const clickCount = args.clickCount ?? 1;
+    if (![1, 2, 3].includes(clickCount))
+      throw new BadRequest('clickCount must be 1, 2 or 3');
+    const modifiers = this.pointerModifiers(args);
     const waitUntil = args.waitUntil ?? undefined;
     if (
       waitUntil !== undefined &&
@@ -1623,6 +1690,11 @@ export class BQLBrowserAPI {
     }
     if (!Number.isFinite(x) || !Number.isFinite(y))
       throw new Error('click requires a selector or x and y');
+    if (!args.selector && args.coordinates === 'screenshot') {
+      const scale = await this.screenshotScale(cdp);
+      x = x! / scale;
+      y = y! / scale;
+    }
     const budget = remaining();
     const abort = waitUntil === undefined ? undefined : new AbortController();
     const timer =
@@ -1633,7 +1705,12 @@ export class BQLBrowserAPI {
       waitUntil === undefined
         ? undefined
         : this.waitForNavigation(waitUntil, budget, cdp);
-    const pressing = this.inputDriver.click(cdp, x!, y!, abort?.signal);
+    const pressing = this.inputDriver.click(cdp, x!, y!, abort?.signal, {
+      action,
+      button,
+      clickCount,
+      modifiers,
+    });
     let navigation;
     try {
       [navigation] = await Promise.all([navigating, pressing]);
@@ -1653,8 +1730,11 @@ export class BQLBrowserAPI {
       ...(navigation !== undefined && { navigation }),
     };
   }
-  public async hover(args: Partial<ElementArgs> & { x?: number; y?: number }) {
+  public async hover(
+    args: Partial<ElementArgs> & PointerOptions & { x?: number; y?: number },
+  ) {
     const start = Date.now();
+    const modifiers = this.pointerModifiers(args);
     let cdp = args.cdp ?? this.mainCDP;
     let { x, y } = args;
     if (args.selector) {
@@ -1671,7 +1751,12 @@ export class BQLBrowserAPI {
     }
     if (!Number.isFinite(x) || !Number.isFinite(y))
       throw new Error('hover requires a selector or x and y');
-    await this.inputDriver.move(cdp, x!, y!);
+    if (!args.selector && args.coordinates === 'screenshot') {
+      const scale = await this.screenshotScale(cdp);
+      x = x! / scale;
+      y = y! / scale;
+    }
+    await this.inputDriver.move(cdp, x!, y!, modifiers);
     return { cdp, selector: args.selector, x, y, time: Date.now() - start };
   }
   public async type(
@@ -1698,6 +1783,109 @@ export class BQLBrowserAPI {
     await this.inputDriver.type(result.cdp, args.text, delay);
     return { ...result, text: args.text, time: Date.now() - start };
   }
+
+  private mouseButton(button: MouseButton | null | undefined): MouseButton {
+    const value = button ?? 'left';
+    if (typeof value !== 'string' || !Object.hasOwn(mouseButtons, value))
+      throw new BadRequest(
+        'button must be one of: left, right, middle, back, forward',
+      );
+    return value;
+  }
+
+  private pointerModifiers({ coordinates, modifiers }: PointerOptions) {
+    if (
+      coordinates != null &&
+      coordinates !== 'css' &&
+      coordinates !== 'screenshot'
+    )
+      throw new BadRequest('coordinates must be one of: css, screenshot');
+    let bits = this.heldModifiers;
+    if (modifiers == null) return bits;
+    if (
+      !Array.isArray(modifiers) ||
+      modifiers.some(
+        (key) => typeof key !== 'string' || !Object.hasOwn(modifierKeys, key),
+      )
+    )
+      throw new BadRequest(
+        'modifiers must be one of: Alt, Control, Meta, Shift',
+      );
+    for (const key of modifiers) bits |= modifierKeys[key];
+    return bits;
+  }
+
+  private async screenshotScale(cdp: Connection) {
+    const { value } = await this.evaluateInternal({
+      cdp,
+      content: 'window.devicePixelRatio * (window.visualViewport?.scale ?? 1)',
+    });
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+      ? value
+      : 1;
+  }
+
+  public async drag(
+    args: PointerOptions & { path: Point[]; button?: MouseButton | null },
+  ) {
+    const start = Date.now();
+    if (
+      !Array.isArray(args.path) ||
+      args.path.length < 2 ||
+      args.path.some(
+        (point) => !Number.isFinite(point?.x) || !Number.isFinite(point?.y),
+      )
+    )
+      throw new BadRequest(
+        'path must be a list of at least two { x, y } points',
+      );
+    const button = this.mouseButton(args.button);
+    const modifiers = this.pointerModifiers(args);
+    const cdp = this.mainCDP;
+    const scale =
+      args.coordinates === 'screenshot' ? await this.screenshotScale(cdp) : 1;
+    const [first, ...rest] = args.path.map(({ x, y }) => ({
+      x: x / scale,
+      y: y / scale,
+    }));
+    let current = first;
+    await this.inputDriver.click(cdp, first.x, first.y, undefined, {
+      action: 'down',
+      button,
+      modifiers,
+    });
+    try {
+      for (const next of rest) {
+        const { x, y } = current;
+        for (let step = 1; step <= 5; step++) {
+          current =
+            step === 5
+              ? next
+              : {
+                  x: x + ((next.x - x) * step) / 5,
+                  y: y + ((next.y - y) * step) / 5,
+                };
+          await this.inputDriver.move(cdp, current.x, current.y, modifiers);
+        }
+      }
+    } finally {
+      // HTML drag and drop needs the repeated move before release.
+      await this.inputDriver.click(cdp, current.x, current.y, undefined, {
+        action: 'up',
+        button,
+        modifiers,
+      });
+    }
+    return { ...current, time: Date.now() - start };
+  }
+
+  public async pointerPosition(): Promise<{
+    x: number | null;
+    y: number | null;
+  }> {
+    return this.pointers.get(this.mainCDP) ?? { x: null, y: null };
+  }
+
   public async checkbox(args: ElementArgs & { checked?: boolean }) {
     const start = Date.now();
     const rect = await this.waitForSelector({
@@ -1749,15 +1937,59 @@ export class BQLBrowserAPI {
     return { cdp, selector: args.selector, value, time: Date.now() - start };
   }
   public async scroll(
-    args: Partial<ElementArgs> & {
-      x?: number;
-      y?: number;
-      throughPage?: boolean;
-      direction?: 'up' | 'down' | 'left' | 'right';
-    },
+    args: Partial<ElementArgs> &
+      PointerOptions & {
+        x?: number;
+        y?: number;
+        deltaX?: number | null;
+        deltaY?: number | null;
+        throughPage?: boolean;
+        direction?: 'up' | 'down' | 'left' | 'right';
+      },
   ) {
     const start = Date.now();
     const cdp = args.cdp ?? this.mainCDP;
+    if (args.deltaX != null || args.deltaY != null) {
+      const deltaX = args.deltaX ?? 0;
+      const deltaY = args.deltaY ?? 0;
+      if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY))
+        throw new BadRequest('deltaX and deltaY must be numbers');
+      if (args.selector != null || args.throughPage)
+        throw new BadRequest(
+          'deltaX and deltaY must be used without selector or throughPage',
+        );
+      let { x, y } = args;
+      if ((x == null) !== (y == null))
+        throw new BadRequest('x and y must be given together');
+      const modifiers = this.pointerModifiers(args);
+      const pointer = this.pointers.get(cdp);
+      if (x != null && y != null) {
+        if (!Number.isFinite(x) || !Number.isFinite(y))
+          throw new BadRequest('x and y must be numbers');
+        if (args.coordinates === 'screenshot') {
+          const scale = await this.screenshotScale(cdp);
+          x /= scale;
+          y /= scale;
+        }
+      } else if (pointer) {
+        ({ x, y } = pointer);
+      } else {
+        const { cssVisualViewport } = await cdp.send('Page.getLayoutMetrics');
+        x = cssVisualViewport.clientWidth / 2;
+        y = cssVisualViewport.clientHeight / 2;
+      }
+      await this.inputDriver.move(cdp, x, y, modifiers);
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x,
+        y,
+        deltaX,
+        deltaY,
+        ...(modifiers && { modifiers }),
+      });
+      await pause(100);
+      return { cdp, x, y, selector: args.selector, time: Date.now() - start };
+    }
     if (
       args.throughPage &&
       (args.selector || args.x !== undefined || args.y !== undefined)

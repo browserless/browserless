@@ -653,6 +653,98 @@ test('raw coordinate click uses CDP input and preserves result shape', async () 
   );
 });
 
+test('screenshot clicks account for mobile viewport scaling', async () => {
+  const api = new API();
+  api.client.handler = async (method, params) =>
+    method === 'Runtime.evaluate'
+      ? {
+          result: {
+            value: await runInNewContext(params.expression, {
+              window: { devicePixelRatio: 2, visualViewport: { scale: 0.4 } },
+            }),
+          },
+        }
+      : {};
+  const { x, y } = await api.click({
+    x: 240,
+    y: 160,
+    coordinates: 'screenshot',
+  });
+  assert.deepEqual({ x, y }, { x: 300, y: 200 });
+});
+
+test('press, hover and release preserve the held button and combine modifiers', async () => {
+  const api = new API();
+  Object.assign(api, { heldModifiers: 8 });
+  const press = {
+    x: 12,
+    y: 34,
+    action: 'down' as const,
+    button: 'right' as const,
+  };
+  await api.click(press);
+  const hover = { x: 56, y: 78, modifiers: ['Control' as const] };
+  await api.hover(hover);
+  const release = { ...press, x: 56, y: 78, action: 'up' as const };
+  await api.click(release);
+  assert.deepEqual(
+    api.client.calls.map(({ params }) => params),
+    [
+      { type: 'mouseMoved', x: 12, y: 34, modifiers: 8 },
+      {
+        type: 'mousePressed',
+        x: 12,
+        y: 34,
+        button: 'right',
+        clickCount: 1,
+        modifiers: 8,
+      },
+      {
+        type: 'mouseMoved',
+        x: 56,
+        y: 78,
+        button: 'right',
+        buttons: 2,
+        modifiers: 10,
+      },
+      {
+        type: 'mouseMoved',
+        x: 56,
+        y: 78,
+        button: 'right',
+        buttons: 2,
+        modifiers: 8,
+      },
+      {
+        type: 'mouseReleased',
+        x: 56,
+        y: 78,
+        button: 'right',
+        clickCount: 1,
+        modifiers: 8,
+      },
+    ],
+  );
+});
+
+test('a release clears only the matching held button', async () => {
+  const api = new API();
+  await api.click({ x: 12, y: 34, action: 'down', button: 'right' });
+  await api.click({ x: 12, y: 34, action: 'up' });
+  await api.hover({ x: 23, y: 45 });
+  assert.equal(api.client.calls.at(-1)?.params.buttons, 2);
+  await api.click({ x: 12, y: 34 });
+  await api.hover({ x: 56, y: 78 });
+  assert.equal(api.client.calls.at(-1)?.params.buttons, 2);
+  await api.click({ x: 56, y: 78, button: 'right' });
+  await api.hover({ x: 23, y: 45 });
+  assert.deepEqual(api.client.calls.at(-1)?.params, {
+    type: 'mouseMoved',
+    x: 23,
+    y: 45,
+  });
+});
+
 test('click navigation timeout prevents a delayed press and validates wait conditions', async () => {
   const api = new API();
   let presses = 0;
@@ -674,6 +766,65 @@ test('click navigation timeout prevents a delayed press and validates wait condi
   );
   await api.click({ x: 12, y: 34, waitUntil: null });
   assert.equal(presses, 1);
+});
+
+test('drag releases its button even when the last move fails again during cleanup', async () => {
+  const api = new API();
+  api.client.handler = async (method, params) => {
+    if (
+      method === 'Input.dispatchMouseEvent' &&
+      params.type === 'mouseMoved' &&
+      params.x === 20
+    )
+      throw new Error('move failed');
+    return {};
+  };
+  await assert.rejects(
+    api.drag({
+      path: [
+        { x: 10, y: 13 },
+        { x: 60, y: 28 },
+      ],
+    }),
+    /move failed/,
+  );
+  assert.deepEqual(api.client.calls.at(-1)?.params, {
+    type: 'mouseReleased',
+    x: 20,
+    y: 16,
+    button: 'left',
+    clickCount: 1,
+  });
+  await api.hover({ x: 14, y: 24 });
+  assert.deepEqual(api.client.calls.at(-1)?.params, {
+    type: 'mouseMoved',
+    x: 14,
+    y: 24,
+  });
+});
+
+test('wheel scroll prefers explicit coordinates, then the pointer, then the viewport center', async () => {
+  const api = new API();
+  api.client.handler = (method) =>
+    method === 'Page.getLayoutMetrics'
+      ? {
+          cssVisualViewport: { clientWidth: 444, clientHeight: 330 },
+        }
+      : {};
+  await api.scroll({ deltaX: 40 });
+  await api.hover({ x: 54, y: 197 });
+  await api.scroll({ deltaY: -70 });
+  await api.scroll({ x: 8, y: 17, deltaX: 5, deltaY: 20, modifiers: ['Alt'] });
+  assert.deepEqual(
+    api.client.calls
+      .filter(({ params }) => params.type === 'mouseWheel')
+      .map(({ params }) => params),
+    [
+      { type: 'mouseWheel', x: 222, y: 165, deltaX: 40, deltaY: 0 },
+      { type: 'mouseWheel', x: 54, y: 197, deltaX: 0, deltaY: -70 },
+      { type: 'mouseWheel', x: 8, y: 17, deltaX: 5, deltaY: 20, modifiers: 1 },
+    ],
+  );
 });
 
 test('captures use raw CDP and return base64 and size', async () => {
@@ -2683,6 +2834,50 @@ test('tab-managing APIs recover from page closure without ignoring browser loss'
   browser.dispose();
   assert.equal(api.hasErrored(), true);
   await api.close();
+});
+
+test('switching tabs does not carry over the pointer or held button', async () => {
+  const next = new CDP('next');
+  next.handler = (method) =>
+    method === 'Page.getLayoutMetrics'
+      ? { cssVisualViewport: { clientWidth: 444, clientHeight: 330 } }
+      : undefined;
+  class Switching extends API {
+    override async listPageTargets() {
+      return [
+        {
+          id: 'next',
+          type: 'page',
+          title: 'Next',
+          url: 'about:blank',
+          webSocketDebuggerUrl: next.url(),
+        },
+      ];
+    }
+    protected override async connect() {
+      return next as any;
+    }
+  }
+  const api = new Switching();
+  try {
+    await api.setup();
+    await api.click({ x: 12, y: 34, action: 'down', button: 'right' });
+    assert.equal(
+      (await api.switchToWindow({ targetId: 'next', timeout: 500 })).success,
+      true,
+    );
+    assert.deepEqual(await api.pointerPosition(), { x: null, y: null });
+    const { x, y } = await api.scroll({ deltaY: 40 });
+    assert.deepEqual({ x, y }, { x: 222, y: 165 });
+    await api.hover({ x: 23, y: 45 });
+    assert.deepEqual(next.calls.at(-1)?.params, {
+      type: 'mouseMoved',
+      x: 23,
+      y: 45,
+    });
+  } finally {
+    await api.close();
+  }
 });
 
 test('tab-managing APIs reconnect when the selected target connection has closed', async () => {

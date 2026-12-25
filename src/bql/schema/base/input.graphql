@@ -27,7 +27,30 @@ extend type Mutation {
     a plain click. Same-document navigation is not detected.
     """
     waitUntil: WaitUntilGoto
+    "Mouse button to press or release."
+    button: MouseButton = left
+    "Number of clicks, from 1 to 3."
+    clickCount: Int = 1
+    "Modifier keys to apply to the gesture."
+    modifiers: [ModifierKey!]
+    "Whether to click, press only, or release only."
+    action: ClickAction = click
+    "Pixel space for x and y when no selector is given."
+    coordinates: CoordinateSpace = css
   ): ClickResponse
+  "Press, move along a path, and release the mouse button."
+  drag(
+    "At least two points in the order the pointer should visit them."
+    path: [PointInput!]!
+    "Mouse button to drag with."
+    button: MouseButton = left
+    "Modifier keys to apply to the gesture."
+    modifiers: [ModifierKey!]
+    "Pixel space for the path points."
+    coordinates: CoordinateSpace = css
+  ): DragResponse
+  "Return the last pointer position in CSS pixels, or null coordinates before any move."
+  pointerPosition: PointerPositionResponse
   """
   Move the pointer to a selected element or page coordinates.
   """
@@ -39,9 +62,13 @@ extend type Mutation {
     wait: Boolean = true
     x: Float
     y: Float
+    "Modifier keys to apply to the move."
+    modifiers: [ModifierKey!]
+    "Pixel space for x and y when no selector is given."
+    coordinates: CoordinateSpace = css
   ): HoverResponse
   """
-  Scroll to an element, coordinates, or through the page.
+  Scroll to an element, coordinates, through the page, or by a wheel delta.
   """
   scroll(
     selector: String
@@ -51,6 +78,14 @@ extend type Mutation {
     wait: Boolean = true
     x: Float
     y: Float
+    "Horizontal wheel delta in CSS pixels."
+    deltaX: Float
+    "Vertical wheel delta in CSS pixels."
+    deltaY: Float
+    "Modifier keys to apply to the wheel gesture."
+    modifiers: [ModifierKey!]
+    "Pixel space for the wheel origin, not the delta."
+    coordinates: CoordinateSpace = css
   ): ScrollResponse
   """
   Select one or more option values.
@@ -154,6 +189,62 @@ type SelectResponse {
   The value value.
   """
   value: StringOrArray
+}
+
+"A mouse button."
+enum MouseButton {
+  left
+  right
+  middle
+  back
+  forward
+}
+
+"A keyboard modifier to apply to a mouse gesture."
+enum ModifierKey {
+  Alt
+  Control
+  Meta
+  Shift
+}
+
+"A complete click or a separate button press or release."
+enum ClickAction {
+  click
+  down
+  up
+}
+
+"CSS pixels or raw pixels from an unmodified viewport screenshot."
+enum CoordinateSpace {
+  css
+  screenshot
+}
+
+"A point on the drag path."
+input PointInput {
+  "Horizontal position."
+  x: Float!
+  "Vertical position."
+  y: Float!
+}
+
+"The end of the drag path and elapsed time."
+type DragResponse {
+  "Final horizontal position in CSS pixels."
+  x: Float
+  "Final vertical position in CSS pixels."
+  y: Float
+  "Elapsed time in milliseconds."
+  time: Float
+}
+
+"The last position reached by a mouse move."
+type PointerPositionResponse {
+  "Horizontal position in CSS pixels, or null before any move."
+  x: Float
+  "Vertical position in CSS pixels, or null before any move."
+  y: Float
 }
 
 type TypeResponse {

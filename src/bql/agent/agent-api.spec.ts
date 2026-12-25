@@ -6,6 +6,14 @@ import { join } from 'node:path';
 import type { Context } from '../context.js';
 import { AgentAPI } from './agent-api.js';
 import type { CommandRecord } from './types.js';
+import { selectorMissSuggestion } from './utils.js';
+
+it('selector miss guidance opts in to viewport screenshot coordinates', () => {
+  assert.match(
+    selectorMissSuggestion('click', '< button', false, undefined) ?? '',
+    /coordinates: 'screenshot'/,
+  );
+});
 
 describe('AgentAPI extension hooks', () => {
   it('keeps completed downloads for the next reply when the current batch is full', async () => {
