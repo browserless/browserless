@@ -15,3 +15,59 @@ jobs:
     uses: ./.github/workflows/docker-publish.yml # zizmor: ignore[self-repository] -- reusable workflow at this commit
     with:
       tag: ${{ github.ref_name }}
+
+  sbom-targets:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result != 'skipped' }}
+    runs-on: ubuntu-slim
+    permissions: {}
+    outputs:
+      targets: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*__linux-*
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: published-*
+      - name: Read the immutable platform digests from this build
+        id: targets
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          cd "$RUNNER_TEMP/digests"
+          shopt -s nullglob
+          {
+            for dir in digest-*__linux-*; do
+              [[ "$dir" =~ ^digest-([a-z0-9-]+)__linux-(amd64|arm64)$ ]] || exit 1
+              image="${BASH_REMATCH[1]}"
+              arch="${BASH_REMATCH[2]}"
+              [[ -d "published-$image" ]] || continue
+              files=("$dir"/*)
+              digest="${files[0]##*/}"
+              [[ ${#files[@]} == 1 && "$digest" =~ ^[a-f0-9]{64}$ ]] || exit 1
+              [[ -f "published-$image/$digest" ]] || exit 1
+              jq -cn --arg image "$image" --arg arch "$arch" --arg digest "$digest" \
+                '{image: $image, arch: $arch, digest: $digest}'
+            done
+          } > "$RUNNER_TEMP/sbom-targets.jsonl"
+          echo "matrix=$(jq -cs '{include: .}' "$RUNNER_TEMP/sbom-targets.jsonl")" >> "$GITHUB_OUTPUT"
+
+  image-sbom:
+    needs: sbom-targets
+    if: >-
+      !cancelled() && needs.sbom-targets.result == 'success' &&
+      needs.sbom-targets.outputs.targets != '{"include":[]}'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.sbom-targets.outputs.targets) }}
+    permissions:
+      contents: write
+      packages: read
+    uses: browserless/.github/.github/workflows/sbom.yml@154ff6460a28b33d83ff7090e800fa7c0393219a
+    with:
+      image: ghcr.io/browserless/${{ matrix.image }}@sha256:${{ matrix.digest }}
+      platform: linux/${{ matrix.arch }}
+      name: ${{ matrix.image }}-linux-${{ matrix.arch }}
+      release-tag: ${{ github.ref_name }}
