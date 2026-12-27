@@ -8,6 +8,52 @@ import { AgentAPI } from './agent-api.js';
 import type { CommandRecord } from './types.js';
 
 describe('AgentAPI extension hooks', () => {
+  it('distinguishes a picker resolution timeout from a missing input', async () => {
+    const replies = new EventEmitter();
+    let failure = '';
+    const api = new AgentAPI(
+      {
+        getRequest: () => ({ headers: {} }),
+        startedBrowser: () => ({
+          takeFileChooser: () => ({
+            backendNodeId: 42,
+            cdp: {
+              send: async () => {
+                throw new Error(failure);
+              },
+            },
+          }),
+        }),
+        close: async () => {},
+      } as unknown as Context,
+      {
+        readyState: 1,
+        send: (frame: string) => replies.emit('reply', JSON.parse(frame)),
+      } as never,
+      { info() {}, debug() {}, error() {} } as never,
+      {},
+      'target',
+      0,
+    );
+    try {
+      for (const [message, code] of [
+        ['DOM.resolveNode timed out', 'TIMEOUT'],
+        ['No node with given id found', 'INVALID_PARAMS'],
+      ]) {
+        failure = message;
+        const reply = once(replies, 'reply');
+        api.enqueue({
+          id: code,
+          method: 'uploadFile',
+          params: { files: [{ content: 'YQ==' }] },
+        });
+        assert.equal((await reply)[0].error.code, code);
+      }
+    } finally {
+      await api.dispose();
+    }
+  });
+
   it('includes queued dialog notices in an unknown-method reply', () => {
     const dialogs = [{ type: 'alert', message: 'Hello', accepted: true }];
     let notices: { dialogs?: typeof dialogs } = { dialogs };

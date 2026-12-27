@@ -541,8 +541,14 @@ export class AgentAPI<C extends Context = Context> {
     const { cdp, backendNodeId } = chooser;
     const { object } = await cdp
       .send('DOM.resolveNode', { backendNodeId })
-      .catch(() => {
-        throw noPicker();
+      .catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          error.message.includes('No node with given id found')
+        ) {
+          throw noPicker();
+        }
+        throw error;
       });
     const { objectId } = object;
     if (!objectId) throw noPicker();
