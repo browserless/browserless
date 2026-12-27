@@ -87,8 +87,9 @@ describe('Chromium agent WebSocket', function () {
       }
       if (req.url === '/keyboard') {
         res.end(`<meta charset="utf-8">
-          <form><input id="first" value="hello world" autofocus><input id="second"><button>Submit</button></form>
+          <form><input id="first" value="hello world"><input id="second"><button>Submit</button></form>
           <script>
+            document.querySelector('#first').focus();
             window.keys = []; window.clicks = 0; window.submits = 0;
             for (const type of ['keydown', 'keyup']) {
               addEventListener(type, e => window.keys.push([type, e.key, e.code, e.keyCode, e.shiftKey]));
