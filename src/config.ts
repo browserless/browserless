@@ -247,6 +247,7 @@ export class Config extends EventEmitter {
     : path.join(__dirname, '..', 'build', 'routes');
 
   protected token = process.env.TOKEN || null;
+  protected allowUnauthenticated = process.env.ALLOW_UNAUTHENTICATED === 'true';
   protected strictTokenUse = !!parseEnvVars(false, 'STRICT_TOKEN_USE');
   protected pageSigningKey = process.env.BROWSER_PAGE_SIGNING_KEY || null;
   protected tokenHeader = Config.validateTokenHeader(
@@ -343,6 +344,10 @@ export class Config extends EventEmitter {
 
   public getToken(): string | null {
     return this.token;
+  }
+
+  public getAllowUnauthenticated(): boolean {
+    return this.allowUnauthenticated;
   }
 
   /**
@@ -724,11 +729,7 @@ export class Config extends EventEmitter {
     return key.equals(Config.deriveAESKey(Config.fallbackAESSeed));
   }
 
-  /**
-   * Repeats the TOKEN parameter up to 24 characters so we can
-   * do AES encoding for saving things to disk and generating
-   * secure links.
-   */
+  /** Returns the original key for reading legacy encrypted data. */
   public getAESKey(): Buffer {
     return Config.deriveAESKey(this.token || Config.fallbackAESSeed);
   }

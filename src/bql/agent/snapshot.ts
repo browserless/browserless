@@ -60,6 +60,8 @@ export interface SnapshotParams {
   includeInformational?: boolean;
   maxElements?: number;
   deepSelectors?: boolean;
+  /** Server-side transform for sanitized display text, before length limits. */
+  transformText?: (text: string) => string;
 }
 
 const INTERACTIVE_ROLES = new Set([
@@ -486,6 +488,7 @@ const collectSelectOptions = (
   selectNode: any,
   domMap: Map<number, any>,
   childrenMap: Map<number, number[]>,
+  limitText: (text: string, maxLength: number) => string,
 ): string[] | undefined => {
   const childrenOf = (node: any): any[] =>
     (childrenMap.get(node.nodeId) ?? [])
@@ -501,7 +504,7 @@ const collectSelectOptions = (
     .filter((node) => (node.localName || '').toLowerCase() === 'option');
 
   if (options.length === 0) return undefined;
-  const clean = (text: string): string => truncate(sanitizeText(text), 80);
+  const clean = (text: string): string => limitText(sanitizeText(text), 80);
   // Native option text includes descendants but excludes script contents.
   const optionText = (node: any): string => {
     if (node.nodeName === '#text') return node.nodeValue ?? '';
@@ -568,6 +571,7 @@ interface CollectOptions {
   maxElements: number;
   includeInformational: boolean;
   deepSelectors?: boolean;
+  transformText?: SnapshotParams['transformText'];
   startRef?: number;
   // Scope the AX tree to a same-origin child frame. The flattened DOM (pierce)
   // already contains that frame's content-doc nodes, so only the AX tree needs
@@ -610,6 +614,7 @@ const collectElements = async (
     maxElements,
     includeInformational,
     deepSelectors = true,
+    transformText,
     startRef = 0,
     frameId,
     skipRefinement = false,
@@ -617,6 +622,9 @@ const collectElements = async (
     domNodes: providedDomNodes,
   }: CollectOptions,
 ): Promise<{ elements: SnapshotElement[]; lastRef: number }> => {
+  const limitText = (text: string, maxLength: number): string =>
+    truncate(transformText?.(text) ?? text, maxLength);
+
   // DOM is enabled by fetchFlattenedDoc only when we actually fetch; the reuse
   // path (providedDomNodes) needs no DOM domain at all.
   await cdp.send('Accessibility.enable');
@@ -796,16 +804,16 @@ const collectElements = async (
     const element: SnapshotElement = {
       ref,
       role,
-      name: truncate(nodeName, 200),
+      name: limitText(nodeName, 200),
       selector,
       tag,
     };
 
     const value = sanitizeText(getNodeProperty(node, 'value'));
-    if (value) element.value = truncate(value, 200);
+    if (value) element.value = limitText(value, 200);
 
     const description = sanitizeText(getNodeProperty(node, 'description'));
-    if (description) element.description = truncate(description, 200);
+    if (description) element.description = limitText(description, 200);
 
     if (attrs['type']) element.type = attrs['type'];
     if (attrs['placeholder'])
@@ -827,14 +835,19 @@ const collectElements = async (
     if (attrs['required'] !== undefined) element.required = true;
 
     if (tag === 'input' && attrs['autocomplete']) {
-      element.autocomplete = truncate(sanitizeText(attrs['autocomplete']), 200);
+      element.autocomplete = limitText(
+        sanitizeText(attrs['autocomplete']),
+        200,
+      );
     }
 
+    let formAction: string | undefined;
     if (tag === 'button' || tag === 'input' || role === 'button') {
       const formContext = resolveFormContext(domNode, nodeIdMap, idNodeMap);
       if (formContext) {
         if (formContext.action) {
-          element.formAction = truncate(sanitizeText(formContext.action), 200);
+          formAction = sanitizeText(formContext.action);
+          element.formAction = truncate(formAction, 200);
         }
         element.formMethod = truncate(sanitizeText(formContext.method), 200);
       }
@@ -842,9 +855,17 @@ const collectElements = async (
 
     const intentHint = classifyIntent(element);
     if (intentHint) element.intentHint = intentHint;
+    if (transformText && formAction !== undefined) {
+      element.formAction = limitText(formAction, 200);
+    }
 
     if (tag === 'select') {
-      const options = collectSelectOptions(domNode, domMap, childrenMap);
+      const options = collectSelectOptions(
+        domNode,
+        domMap,
+        childrenMap,
+        limitText,
+      );
       if (options) element.options = options;
     }
 
@@ -1017,6 +1038,7 @@ export const getPageSnapshot = async (
       maxElements,
       includeInformational,
       deepSelectors: params.deepSelectors,
+      transformText: params.transformText,
     }),
     cdp.send('Runtime.evaluate', {
       expression: 'window.location.href',

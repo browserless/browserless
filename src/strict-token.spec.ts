@@ -11,16 +11,17 @@ import { execFile } from 'child_process';
 import { expect } from 'chai';
 import { fileURLToPath } from 'url';
 import getPort from 'get-port';
+import sinon from 'sinon';
 
-const withEnv = (value: string | undefined, fn: () => void) => {
-  const prior = process.env.STRICT_TOKEN_USE;
-  if (value === undefined) delete process.env.STRICT_TOKEN_USE;
-  else process.env.STRICT_TOKEN_USE = value;
+const withEnv = <T>(name: string, value: string | undefined, fn: () => T) => {
+  const prior = process.env[name];
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
   try {
-    fn();
+    return fn();
   } finally {
-    if (prior === undefined) delete process.env.STRICT_TOKEN_USE;
-    else process.env.STRICT_TOKEN_USE = prior;
+    if (prior === undefined) delete process.env[name];
+    else process.env[name] = prior;
   }
 };
 
@@ -38,16 +39,16 @@ const route = (auth: HTTPRoute['auth'], name = 'SomeRoute') =>
 describe('STRICT_TOKEN_USE', () => {
   describe('Config', () => {
     it('defaults to false', () => {
-      withEnv(undefined, () =>
+      withEnv('STRICT_TOKEN_USE', undefined, () =>
         expect(new Config().getStrictTokenUse()).to.equal(false),
       );
     });
 
     it('reads "true" and "false"', () => {
-      withEnv('true', () =>
+      withEnv('STRICT_TOKEN_USE', 'true', () =>
         expect(new Config().getStrictTokenUse()).to.equal(true),
       );
-      withEnv('false', () =>
+      withEnv('STRICT_TOKEN_USE', 'false', () =>
         expect(new Config().getStrictTokenUse()).to.equal(false),
       );
     });
@@ -216,12 +217,58 @@ describe('STRICT_TOKEN_USE', () => {
 
     it('exits 1 with a message when on without a TOKEN', async () => {
       const { code, stderr } = await run({
+        ALLOW_UNAUTHENTICATED: 'true',
         DEBUG: '-*',
         PORT: String(await getPort()),
         STRICT_TOKEN_USE: 'true',
       });
       expect(code).to.equal(1);
-      expect(stderr).to.include('STRICT_TOKEN_USE');
+      expect(stderr).to.include('Set TOKEN or disable STRICT_TOKEN_USE.');
     });
   });
+});
+
+describe('Startup authentication', () => {
+  let browserless: Browserless | undefined;
+
+  afterEach(async () => {
+    await browserless?.stop();
+    browserless = undefined;
+  });
+
+  for (const [token, optIn, warns] of [
+    [null, undefined, true],
+    [null, '1', true],
+    [null, 'true', false],
+    ['test-token', undefined, false],
+  ] as const) {
+    it(`starts with TOKEN=${token} and ALLOW_UNAUTHENTICATED=${optIn}`, async () => {
+      const config = withEnv(
+        'ALLOW_UNAUTHENTICATED',
+        optIn,
+        () => new Config(),
+      );
+      config.setToken(token);
+      config.setStrictTokenUse(false);
+      config.setPort(await getPort());
+      browserless = new Browserless({ config });
+      const warn = sinon.spy(console, 'warn');
+      try {
+        await browserless.start();
+        const warnings = warn
+          .getCalls()
+          .map(({ args }) => String(args[0]))
+          .filter((message) => message.includes('Set TOKEN='));
+        expect(warnings).to.have.length(warns ? 1 : 0);
+        if (warns) expect(warnings[0]).to.include('/function');
+      } finally {
+        warn.restore();
+      }
+
+      const url = `http://localhost:${config.getPort()}/sessions`;
+      expect((await fetch(url)).status).to.equal(token ? 401 : 200);
+      if (token)
+        expect((await fetch(`${url}?token=${token}`)).status).to.equal(200);
+    });
+  }
 });

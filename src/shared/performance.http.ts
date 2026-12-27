@@ -10,7 +10,7 @@ import {
   Methods,
   Request,
   SystemQueryParameters,
-  assertNavigationAllowed,
+  assertResolvedNavigationAllowed,
   contentTypes,
   jsonResponse,
 } from '@browserless.io/browserless';
@@ -54,7 +54,7 @@ export default class PerformancePost extends BrowserHTTPRoute {
   ): Promise<void> {
     const config = this.config();
     const { url } = req.body as BodySchema;
-    assertNavigationAllowed(
+    await assertResolvedNavigationAllowed(
       url,
       config.getBlockedURLPatterns(),
       config.getBlockedNetworkRanges(),

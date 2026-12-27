@@ -2,11 +2,14 @@ import {
   BadRequest,
   Config,
   Forbidden,
+  Logger,
   NetworkRangeSet,
 } from '@browserless.io/browserless';
 import { expect } from 'chai';
+import dns from 'node:dns/promises';
+import sinon from 'sinon';
 import type { ServerResponse } from 'http';
-import type { BrowserInstance, Logger, Request } from '@browserless.io/browserless';
+import type { BrowserInstance, Request } from '@browserless.io/browserless';
 
 import ContentRoute from './content.http.js';
 import PdfRoute from './pdf.http.js';
@@ -50,20 +53,14 @@ describe('validateTagOptions', () => {
   it('rejects addStyleTag entries containing a path option', () => {
     const config = new Config();
     expect(() =>
-      validateTagOptions(
-        { addStyleTag: [{ path: '/etc/passwd' }] },
-        config,
-      ),
+      validateTagOptions({ addStyleTag: [{ path: '/etc/passwd' }] }, config),
     ).to.throw(BadRequest, '"path" option is not allowed in "addStyleTag".');
   });
 
   it('rejects addScriptTag entries containing a path option', () => {
     const config = new Config();
     expect(() =>
-      validateTagOptions(
-        { addScriptTag: [{ path: '/etc/passwd' }] },
-        config,
-      ),
+      validateTagOptions({ addScriptTag: [{ path: '/etc/passwd' }] }, config),
     ).to.throw(BadRequest, '"path" option is not allowed in "addScriptTag".');
   });
 
@@ -260,6 +257,44 @@ describe('validateTagOptions', () => {
         config,
       ),
     ).to.throw(Forbidden);
+  });
+});
+
+describe('REST navigation address policy', () => {
+  it('rejects a blocked resolver result before creating a page', async () => {
+    const config = new RestrictedConfig();
+    const route = new ContentRoute(
+      undefined as never,
+      config,
+      undefined as never,
+      undefined as never,
+      undefined as never,
+      null,
+      undefined as never,
+    );
+    const browser = {
+      getConfig: () => config,
+      newPage: async () => {
+        throw new Error('Navigation reached page creation');
+      },
+    } as unknown as BrowserInstance;
+    const req = {
+      headers: {},
+      body: { url: 'https://navigation.test/' },
+    } as Request;
+    const res = { setHeader: () => res } as unknown as ServerResponse;
+    const lookup = sinon.stub(dns, 'lookup').value(async () => [
+      { address: '192.0.2.1', family: 4 },
+      { address: '127.0.0.2', family: 4 },
+    ]);
+    try {
+      const result = await route
+        .handler(req, res, new Logger('test'), browser)
+        .catch((error: unknown) => error);
+      expect(result).to.be.instanceOf(Forbidden);
+    } finally {
+      lookup.restore();
+    }
   });
 });
 
