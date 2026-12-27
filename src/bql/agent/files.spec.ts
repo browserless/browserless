@@ -1,7 +1,25 @@
 import { strict as assert } from 'node:assert';
-import { inferMimeType, resolveMaxFileTransferBytes } from './files.js';
+import {
+  attachFiles,
+  inferMimeType,
+  resolveMaxFileTransferBytes,
+} from './files.js';
 
 describe('Agent file transfers', () => {
+  it('rejects disabled file inputs by default', () => {
+    const input = { tagName: 'INPUT', type: 'file', disabled: true, files: [] };
+    assert.deepEqual(
+      attachFiles.call(input as unknown as HTMLInputElement, [
+        { content: 'YQ==' },
+      ]),
+      {
+        ok: false,
+        error: 'InvalidTarget',
+      },
+    );
+    assert.deepEqual(input.files, []);
+  });
+
   it('honors a valid cap and uses the default or ceiling otherwise', () => {
     for (const [header, mib] of [
       ['10', 10],

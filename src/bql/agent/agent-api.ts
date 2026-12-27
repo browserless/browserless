@@ -548,7 +548,7 @@ export class AgentAPI<C extends Context = Context> {
       const { result } = await cdp.send('Runtime.callFunctionOn', {
         objectId,
         functionDeclaration: attachFiles.toString(),
-        arguments: [{ value: files }, { value: 'picker' }],
+        arguments: [{ value: files }, { value: false }, { value: true }],
         returnByValue: true,
       });
       return result.value ?? { ok: false, error: 'UploadFailed' };
@@ -1074,7 +1074,20 @@ export class AgentAPI<C extends Context = Context> {
         }
         await this.ensureDownloadCapture();
       }
-      await this.context.startedBrowser?.()?.settleFileChooser?.();
+      if (
+        [
+          'click',
+          'type',
+          'checkbox',
+          'select',
+          'hover',
+          'scroll',
+          'evaluate',
+          'uploadFile',
+        ].includes(method)
+      ) {
+        await this.context.startedBrowser?.()?.settleFileChooser?.();
+      }
       await this.send({ id, result }, method);
       this.onCommandReply(record, result);
     } catch (error) {

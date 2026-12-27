@@ -467,6 +467,12 @@ describe('Chromium agent WebSocket', function () {
           'setTimeout(() => { const end = performance.now() + 3000; while (performance.now() < end) {} }, 50)',
       });
       await delay(100);
+      const started = performance.now();
+      assert.equal((await call('getTabs')).result.tabs.length, 1);
+      assert.ok(
+        performance.now() - started < 750,
+        'getTabs waited for the renderer',
+      );
       assert.equal((await call('title')).result.title, 'File picker fixture');
     } finally {
       client.terminate();
