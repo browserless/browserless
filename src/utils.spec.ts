@@ -512,6 +512,7 @@ describe('Live URL IDs in the log', () => {
       [`/LIVE/${id.toUpperCase()}`, '/LIVE/[redacted]'],
       [`/live/${id} then ?i=${other}`, '/live/[redacted] then ?i=[redacted]'],
       [`/live/?i=%30${id.slice(1)}`, '/live/?i=[redacted]'],
+      [`/live/?%69=${id}`, '/live/?%69=[redacted]'],
       [
         `?url=http%3A%2F%2Fh%2Flive%2F%3Fi%3D${id}&x=1`,
         '?url=http%3A%2F%2Fh%2Flive%2F%3Fi%3D[redacted]&x=1',

@@ -204,7 +204,9 @@ export class LiveLink {
     }
     this.viewer?.end(reason);
     this.viewer = null;
+    // Ended links are kept for their status. Their connection is not.
     this.cdp?.dispose();
+    this.cdp = undefined;
     this.report(reason);
     return true;
   }

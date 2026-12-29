@@ -150,7 +150,7 @@ export const pageID = (): string => {
  */
 export const redactLiveURLId = (text: string): string =>
   text.replace(
-    /((?:\/|%2f)live(?:\/|%2f)|(?:[?&]|%3f|%26)i(?:=|%3d)|Live URL ")(?:%[0-9a-f]{2}|[0-9a-f]){32}/gi,
+    /((?:\/|%2f)live(?:\/|%2f)|(?:[?&]|%3f|%26)(?:i|%69)(?:=|%3d)|Live URL ")(?:%[0-9a-f]{2}|[0-9a-f]){32}/gi,
     '$1[redacted]',
   );
 

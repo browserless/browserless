@@ -778,6 +778,8 @@ describe('Chromium live URLs', function () {
       });
     }
 
+    // The browser tells new connections nothing about a dialog that is open.
+    // Only the script can answer it.
     it('creates a link while the page waits for a dialog', async () => {
       await start();
       const { browserId, page } = await openFixture();
