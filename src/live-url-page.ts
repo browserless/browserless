@@ -220,13 +220,7 @@ export const liveViewerPage = String.raw`<!doctype html>
       modifiers: modifiersOf(event),
     }, extra);
   };
-  // Pointer events only. Mouse events do not follow a cancelled pointerdown.
-  screen.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    if (!interactable) return;
-    keys.focus({ preventScroll: true });
-    if (!buttons[event.button]) return;
-    screen.setPointerCapture(event.pointerId);
+  const press = (event) => {
     const repeated =
       event.timeStamp - click.time < 500 && click.button === event.button &&
       Math.hypot(event.clientX - click.x, event.clientY - click.y) < 5;
@@ -239,23 +233,87 @@ export const liveViewerPage = String.raw`<!doctype html>
     };
     flushMove();
     send(mouse('down', event, { clickCount: click.count }));
+  };
+
+  // A finger can tap, scroll or drag, so its press waits until that is clear.
+  // To scroll, it moves up or down at once. Every other way drags.
+  let touch = null;
+  const pressTouch = () => {
+    const { start } = touch;
+    touch = null;
+    keys.focus({ preventScroll: true });
+    press(start);
+    return start;
+  };
+  const moveTouch = (event) => {
+    const { start, last } = touch;
+    if (last === start) {
+      const aside = Math.abs(event.clientX - start.clientX);
+      const along = Math.abs(event.clientY - start.clientY);
+      if (Math.hypot(aside, along) < 10) return;
+      if (aside > along || event.timeStamp - start.timeStamp > 500) {
+        pressTouch();
+        return;
+      }
+    }
+    const from = mouse('wheel', last);
+    const to = mouse('wheel', event);
+    send(mouse('wheel', start, {
+      button: 'none',
+      buttons: 0,
+      deltaX: from.x - to.x,
+      deltaY: from.y - to.y,
+    }));
+    touch.last = event;
+  };
+
+  // A second finger does nothing.
+  const ignored = (event) =>
+    !interactable || (event.pointerType === 'touch' && !event.isPrimary);
+  // Pointer events only. Mouse events do not follow a cancelled pointerdown.
+  screen.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    if (ignored(event)) return;
+    if (event.pointerType === 'touch') {
+      touch = { start: event, last: event };
+      return;
+    }
+    keys.focus({ preventScroll: true });
+    if (!buttons[event.button]) return;
+    screen.setPointerCapture(event.pointerId);
+    press(event);
   });
   screen.addEventListener('pointerup', (event) => {
-    if (!interactable || !buttons[event.button]) return;
+    if (ignored(event) || !buttons[event.button]) return;
+    if (touch && touch.last !== touch.start) {
+      touch = null;
+      return;
+    }
+    const at = touch ? pressTouch() : event;
     flushMove();
-    send(mouse('up', event, { clickCount: click.count }));
+    send(mouse('up', at, { buttons: event.buttons, clickCount: click.count }));
   });
   // The system can take the pointer away. That sends no pointerup.
-  screen.addEventListener('pointercancel', () => {
+  screen.addEventListener('pointercancel', (event) => {
+    if (ignored(event)) return;
+    if (touch) {
+      touch = null;
+      return;
+    }
     const { x: clientX, y: clientY, button, count: clickCount } = click;
-    if (!interactable || !buttons[button]) return;
+    if (!buttons[button]) return;
     flushMove();
     send(mouse('up', { clientX, clientY, button, buttons: 0 }, { clickCount }));
   });
   screen.addEventListener('pointermove', (event) => {
-    if (!interactable) return;
+    if (ignored(event)) return;
+    if (touch) moveTouch(event);
+    if (touch) return;
     if (!move) requestAnimationFrame(flushMove);
-    move = mouse('move', event, { button: 'none' });
+    // Without the held button, a move selects no text and drags no element.
+    const button =
+      event.buttons & 1 ? 'left' : event.buttons & 2 ? 'right' : 'none';
+    move = mouse('move', event, { button });
   });
   screen.addEventListener('wheel', (event) => {
     event.preventDefault();

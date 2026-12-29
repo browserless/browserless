@@ -1,5 +1,11 @@
 import { type AddressInfo, createServer as createProbe } from 'node:net';
-import { type Browser, type Dialog, type Page, connect } from 'puppeteer-core';
+import {
+  type Browser,
+  type Dialog,
+  type Page,
+  type Viewport,
+  connect,
+} from 'puppeteer-core';
 import {
   BrowserPage,
   Browserless,
@@ -56,6 +62,28 @@ const fixturePage = (frame: string) => `<!doctype html><title>Fixture</title>
 <button id="slow" style="top:410px" onclick="const end = Date.now() + 2500; while (Date.now() < end);">Slow</button>
 <button id="corner" style="top:500px;left:700px;width:40px" onclick="this.value = 'hit'">C</button>
 <iframe id="frame" style="top:310px;height:80px;border:0" src="${frame}"></iframe>`;
+
+const dragPage = `<!doctype html><title>Drag</title>
+<style>
+  body { margin: 0; height: 5000px; font: 20px monospace; }
+  body > * { position: absolute; left: 20px; width: 400px; height: 40px; margin: 0; }
+</style>
+<p id="words" style="top:20px">one two three four</p>
+<div id="item" style="top:100px" draggable="true">Item</div>
+<div id="target" style="top:200px" ondragover="event.preventDefault()"
+  ondrop="event.preventDefault(); this.textContent = 'dropped'">Target</div>
+<div id="slider" style="top:300px">Slider</div>
+<button id="count" style="top:400px" onclick="this.value = +this.value + 1">Count</button>
+<script>
+  let from = null;
+  slider.onmousedown = (event) => { from = event; };
+  onmouseup = () => { from = null; };
+  onmousemove = (event) => {
+    if (!from || event.buttons !== 1) return;
+    slider.dataset.x = Math.round(event.clientX - from.clientX);
+    slider.dataset.y = Math.round(event.clientY - from.clientY);
+  };
+</script>`;
 
 describe('Chromium live URLs', function () {
   this.timeout(90_000);
@@ -199,25 +227,65 @@ describe('Chromium live URLs', function () {
   };
 
   /** A person in a second browser. */
-  const visit = async (person: Browser, liveURL: string) => {
+  const visit = async (
+    person: Browser,
+    liveURL: string,
+    viewport: Viewport = { width: 1000, height: 800 },
+  ) => {
     const page = await person.newPage();
-    await page.setViewport({ width: 1000, height: 800 });
+    await page.setViewport(viewport);
     await page.goto(liveURL);
     const status = () => page.$eval('#status', (el) => el.textContent);
     const visible = (selector: string) =>
       page.$eval(selector, (el) => (el as HTMLElement).offsetParent !== null);
+    /** Where the person sees a point of the streamed page. */
+    const locate = async (x: number, y: number) => {
+      const area = await page.$eval('#screen', (el) => {
+        const { left, top, width } = el.getBoundingClientRect();
+        return { left, top, width };
+      });
+      const scale = area.width / 800;
+      return [area.left + x * scale, area.top + y * scale] as const;
+    };
     return {
       page,
       status,
       visible,
+      locate,
       streaming: () => eventually(() => visible('#screen')),
-      click: async (x: number, y: number) => {
-        const area = await page.$eval('#screen', (el) => {
-          const { left, top, width } = el.getBoundingClientRect();
-          return { left, top, width };
-        });
-        const scale = area.width / 800;
-        await page.mouse.click(area.left + x * scale, area.top + y * scale);
+      click: async (x: number, y: number) =>
+        page.mouse.click(...(await locate(x, y))),
+      drag: async (from: [number, number], to: [number, number]) => {
+        await page.mouse.move(...(await locate(...from)));
+        await page.mouse.down();
+        await page.mouse.move(...(await locate(...to)), { steps: 8 });
+        await page.mouse.up();
+      },
+      swipe: async (from: [number, number], to: [number, number], hold = 0) => {
+        const [x, y] = await locate(...from);
+        const [endX, endY] = await locate(...to);
+        const cdp = await page.createCDPSession();
+        // Own times, so that a slow machine does not turn a swipe into a hold.
+        const start = Date.now() / 1000 - 2;
+        const touch = (
+          type: 'touchStart' | 'touchMove' | 'touchEnd',
+          after: number,
+          ...touchPoints: Array<{ x: number; y: number }>
+        ) =>
+          cdp.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints,
+            timestamp: start + after / 1000,
+          });
+        await touch('touchStart', 0, { x, y });
+        for (let step = 1; step <= 8; step++) {
+          await touch('touchMove', hold + step * 16, {
+            x: x + ((endX - x) * step) / 8,
+            y: y + ((endY - y) * step) / 8,
+          });
+        }
+        await touch('touchEnd', hold + 150);
+        await cdp.detach();
       },
     };
   };
@@ -579,6 +647,86 @@ describe('Chromium live URLs', function () {
         await viewer.page.mouse.move(200, 100);
         await viewer.page.mouse.wheel({ deltaY: 400 });
         await eventually(() => page.evaluate(() => window.scrollY > 0));
+      });
+
+      it('drags with the mouse', async () => {
+        await start();
+        const { browserId, page } = await openFixture(headless);
+        await page.setContent(dragPage);
+        const { browser: person } = await open();
+        const { liveURL } = await create(browserId, { interactable: true });
+        const viewer = await visit(person, liveURL);
+        await viewer.streaming();
+
+        await viewer.drag([20, 30], [400, 30]);
+        await eventually(
+          () => page.evaluate(() => String(getSelection())),
+          (text) => text === 'one two three four',
+        );
+
+        await viewer.drag([100, 120], [100, 220]);
+        await eventually(
+          () => page.$eval('#target', (el) => el.textContent),
+          (text) => text === 'dropped',
+        );
+
+        await viewer.drag([100, 320], [250, 330]);
+        await eventually(
+          () => page.$eval('#slider', (el) => (el as HTMLElement).dataset.x),
+          (moved) => moved === '150',
+        );
+
+        // The mouse is free again after a drag.
+        await viewer.click(100, 420);
+        await hasValue(page, '#count', '1');
+      });
+
+      it('scrolls, taps and drags on a touch screen', async () => {
+        await start();
+        const { browserId, page } = await openFixture(headless);
+        await page.setContent(dragPage);
+        const { browser: person } = await open();
+        const { liveURL } = await create(browserId, { interactable: true });
+        const viewer = await visit(person, liveURL, {
+          width: 390,
+          height: 844,
+          hasTouch: true,
+          isMobile: true,
+        });
+        await viewer.streaming();
+        const scrolled = (expected: number) =>
+          eventually(
+            () => page.evaluate(() => window.scrollY),
+            (y) => Math.abs(y - expected) <= 10,
+          );
+        const sliderAt = (expected: string) =>
+          eventually(
+            () =>
+              page.$eval('#slider', (el) => {
+                const { x, y } = (el as HTMLElement).dataset;
+                return `${x} ${y}`;
+              }),
+            (at) => at === expected,
+          );
+
+        // The page follows the finger. A swipe is not a click.
+        await viewer.swipe([100, 420], [100, 120]);
+        await scrolled(300);
+        await viewer.swipe([100, 120], [100, 420]);
+        await scrolled(0);
+        expect(await value(page, '#count')).to.equal('');
+        expect(await page.evaluate(() => String(getSelection()))).to.equal('');
+
+        await viewer.page.touchscreen.tap(...(await viewer.locate(100, 420)));
+        await hasValue(page, '#count', '1');
+
+        // To the side at once, and in any direction after a short hold.
+        await viewer.swipe([100, 320], [260, 320]);
+        await sliderAt('160 0');
+        await viewer.swipe([100, 320], [100, 480], 600);
+        await sliderAt('0 160');
+        expect(await page.evaluate(() => window.scrollY)).to.equal(0);
+        expect(await value(page, '#count')).to.equal('1');
       });
 
       it('pastes only what the person has copied', async () => {

@@ -278,10 +278,11 @@ curl -X POST "http://localhost:3000/browser/$BROWSER_ID/live?token=$TOKEN" \
 
 Anyone who has a link can use it until it ends, so share it with care. One person can
 use a link at a time. Drop-down lists work with the keyboard only: focus the list, press
-the arrow keys, then Enter. The person can answer JavaScript dialogs that open while the
-link exists. One that was open before needs an answer from your script. In BrowserQL and
-agent sessions Browserless answers dialogs itself. Live URLs need a Chromium, Chrome or
-Edge browser that was not started through Playwright's own protocol.
+the arrow keys, then Enter. On a touch screen, a swipe up or down scrolls. To drag, move
+sideways, or hold for half a second first. The person can answer JavaScript dialogs that
+open while the link exists. One that was open before needs an answer from your script.
+In BrowserQL and agent sessions Browserless answers dialogs itself. Live URLs need a
+Chromium, Chrome or Edge browser that was not started through Playwright's own protocol.
 [BrowserQL](docs/bql.md#live-urls) and the agent WebSocket can create links too, with
 `liveURL`.
 
