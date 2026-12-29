@@ -52,6 +52,7 @@ const fixturePage = (frame: string) => `<!doctype html><title>Fixture</title>
 <input id="password" type="password" style="top:160px">
 <select id="select" style="top:210px"><option>one<option>two<option>three</select>
 <button id="prompt" style="top:260px" onclick="this.value = prompt('<b>Name?</b>', 'Guest')">Prompt</button>
+<button id="slow" style="top:410px" onclick="const end = Date.now() + 2500; while (Date.now() < end);">Slow</button>
 <button id="corner" style="top:500px;left:700px;width:40px" onclick="this.value = 'hit'">C</button>
 <iframe id="frame" style="top:310px;height:80px;border:0" src="${frame}"></iframe>`;
 
@@ -238,12 +239,15 @@ describe('Chromium live URLs', function () {
     fixture = createServer((req, res) => {
       res.setHeader('Content-Type', 'text/html');
       const { port } = fixture.address() as AddressInfo;
+      const tab = ['one', 'two', 'private'].find(
+        (name) => req.url === `/tab-${name}`,
+      );
       if (req.url === '/frame') {
         res.end(
           '<body style="margin:0"><input id="inner" style="width:190px">',
         );
-      } else if (req.url?.startsWith('/tab')) {
-        res.end(`<title>${req.url}</title><h1>${req.url}</h1>`);
+      } else if (tab) {
+        res.end(`<title>${tab}</title><h1>${tab}</h1>`);
       } else {
         // Another host name puts the frame into another process.
         res.end(fixturePage(`http://localhost:${port}/frame`));
@@ -362,11 +366,11 @@ describe('Chromium live URLs', function () {
       const second = await browser.newPage();
       await second.goto(`${fixtureUrl}/tab-two`);
       expect(await list()).to.have.length(2);
-      expect(await activeTitles()).to.deep.equal(['/tab-two']);
+      expect(await activeTitles()).to.deep.equal(['two']);
       await page.bringToFront();
-      expect(await activeTitles()).to.deep.equal(['/tab-one']);
+      expect(await activeTitles()).to.deep.equal(['one']);
       await second.bringToFront();
-      expect(await activeTitles()).to.deep.equal(['/tab-two']);
+      expect(await activeTitles()).to.deep.equal(['two']);
 
       const context = await browser.createBrowserContext();
       const secret = await context.newPage();
@@ -374,15 +378,13 @@ describe('Chromium live URLs', function () {
       const pages = await list();
       expect(pages).to.have.length(3);
       const find = (title: string) => pages.find((row) => row.title === title)!;
-      expect(find('/tab-two').url).to.equal(`${fixtureUrl}/tab-two`);
-      expect(find('/tab-private').browserContextId).to.not.equal(
-        'default-context',
-      );
-      expect(find('/tab-private').browserContextId).to.not.equal(
-        find('/tab-one').browserContextId,
+      expect(find('two').url).to.equal(`${fixtureUrl}/tab-two`);
+      expect(find('private').browserContextId).to.not.equal('default-context');
+      expect(find('private').browserContextId).to.not.equal(
+        find('one').browserContextId,
       );
 
-      const { targetId } = find('/tab-one');
+      const { targetId } = find('one');
       const link = await create(browserId, { targetId });
       expect(link.targetId).to.equal(targetId);
       const viewer = await view(link.liveURLId);
@@ -469,6 +471,14 @@ describe('Chromium live URLs', function () {
         status: 'closed',
         reason: 'closed',
       });
+
+      const unseen = await browser.newPage();
+      const { liveURLId } = await create(browserId);
+      await unseen.close();
+      await eventually(
+        async () => (await statusOf(browserId, liveURLId)).reason,
+        (reason) => reason === 'closed',
+      );
 
       await page.bringToFront();
       const last = await create(browserId);
@@ -743,6 +753,144 @@ describe('Chromium live URLs', function () {
         expired.status,
         (text) => text === 'This link has expired.',
       );
+    });
+
+    for (const headless of [true, false]) {
+      it(`shows a dialog that opened earlier, headless=${headless}`, async () => {
+        await start();
+        const { browserId, page } = await openFixture(headless);
+        const { browser: person } = await open();
+        const { liveURL } = await create(browserId, { interactable: true });
+        const answered = page.evaluate(() => window.prompt('Name?', 'Guest'));
+        await sleep(500);
+        const viewer = await visit(person, liveURL);
+        await eventually(() => viewer.visible('#dialog'));
+        await viewer.page.reload();
+        await eventually(() => viewer.visible('#dialog'));
+        expect(await value(viewer.page, '#answer')).to.equal('Guest');
+        await viewer.page.keyboard.type(' two');
+        await viewer.page.click('#accept');
+        expect(await answered).to.equal('Guest two');
+        await eventually(async () => !(await viewer.visible('#dialog')));
+        await viewer.page.reload();
+        await viewer.streaming();
+        expect(await viewer.visible('#dialog')).to.equal(false);
+      });
+    }
+
+    it('creates a link while the page waits for a dialog', async () => {
+      await start();
+      const { browserId, page } = await openFixture();
+      const opened = new Promise<Dialog>((resolve) =>
+        page.once('dialog', resolve),
+      );
+      const answered = page.evaluate(() => window.confirm('Sure?'));
+      const dialog = await opened;
+      const { liveURLId } = await Promise.race([
+        create(browserId, { interactable: true }),
+        sleep(5_000).then(() => expect.fail('The dialog blocks the link.')),
+      ]);
+      const viewer = await view(liveURLId);
+      await eventually(() => viewer.frames.length);
+      await dialog.accept();
+      expect(await answered).to.equal(true);
+    });
+
+    it('applies all input before Done ends the link', async () => {
+      await start();
+      const { browserId, page } = await openFixture();
+      const { liveURLId } = await create(browserId, {
+        interactable: true,
+        instructions: 'Type',
+      });
+      const viewer = await view(liveURLId);
+      await eventually(() => viewer.frames.length);
+      const click = (y: number) => {
+        const at = { x: 100, y, button: 'left', clickCount: 1 };
+        viewer.send({ type: 'mouse', event: 'down', ...at });
+        viewer.send({ type: 'mouse', event: 'up', ...at });
+      };
+      // The page is busy for longer than a second after this click.
+      click(425);
+      click(75);
+      viewer.send({ type: 'text', text: 'last words' });
+      viewer.send({ type: 'done' });
+      expect(await viewer.ended()).to.equal('userDone');
+      expect(await value(page, '#text')).to.equal('last words');
+    });
+
+    it('ends with Done while a dialog blocks the input', async () => {
+      await start();
+      const { browserId, page } = await openFixture();
+      const { liveURLId } = await create(browserId, {
+        interactable: true,
+        instructions: 'Type',
+      });
+      const viewer = await view(liveURLId);
+      await eventually(() => viewer.frames.length);
+      page.once('dialog', async (dialog) => {
+        await viewer.closed;
+        await dialog.dismiss();
+      });
+      const at = { x: 100, y: 275, button: 'left', clickCount: 1 };
+      viewer.send({ type: 'mouse', event: 'down', ...at });
+      viewer.send({ type: 'mouse', event: 'up', ...at });
+      const started = Date.now();
+      viewer.send({ type: 'done' });
+      expect(await viewer.ended()).to.equal('userDone');
+      expect(Date.now() - started).to.be.lessThan(3_000);
+    });
+
+    it('lets go of keys and buttons that the page never sees released', async () => {
+      await start();
+      const { browserId, page } = await openFixture();
+      const { browser: person } = await open();
+      await page.evaluate(() => {
+        const log: string[] = [];
+        Object.assign(window, { log });
+        for (const name of ['keydown', 'keyup'] as const) {
+          addEventListener(name, ({ key }) => log.push(`${name} ${key}`));
+        }
+        for (const name of ['mousedown', 'mouseup'] as const) {
+          addEventListener(name, () => log.push(name));
+        }
+      });
+      const log = (last: string) =>
+        eventually(
+          () =>
+            page.evaluate(() => (window as unknown as { log: string[] }).log),
+          (entries) => entries.at(-1) === last,
+        );
+      const { liveURL } = await create(browserId, {
+        interactable: true,
+        instructions: 'Type',
+      });
+      const viewer = await visit(person, liveURL);
+      await viewer.streaming();
+      await viewer.page.keyboard.down('Shift');
+      await log('keydown Shift');
+      // F6 moves to the Done button, so the page does not see the release.
+      await viewer.page.keyboard.press('F6');
+      expect(
+        await viewer.page.evaluate(() => document.activeElement?.id),
+      ).to.equal('done');
+      expect(await log('keyup Shift')).to.deep.equal([
+        'keydown Shift',
+        'keyup Shift',
+      ]);
+      await viewer.page.keyboard.up('Shift');
+
+      const area = await viewer.page.$eval('#screen', (el) => {
+        const { left, top } = el.getBoundingClientRect();
+        return { left, top };
+      });
+      await viewer.page.mouse.move(area.left + 400, area.top + 450);
+      await viewer.page.mouse.down();
+      await log('mousedown');
+      await viewer.page.$eval('#screen', (el) =>
+        el.dispatchEvent(new PointerEvent('pointercancel')),
+      );
+      await log('mouseup');
     });
 
     it('survives broken, unknown and oversized messages', async () => {

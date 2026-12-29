@@ -511,6 +511,12 @@ describe('Live URL IDs in the log', () => {
       [`Live URL "${id}" wasn't`, `Live URL "[redacted]" wasn't`],
       [`/LIVE/${id.toUpperCase()}`, '/LIVE/[redacted]'],
       [`/live/${id} then ?i=${other}`, '/live/[redacted] then ?i=[redacted]'],
+      [`/live/?i=%30${id.slice(1)}`, '/live/?i=[redacted]'],
+      [
+        `?url=http%3A%2F%2Fh%2Flive%2F%3Fi%3D${id}&x=1`,
+        '?url=http%3A%2F%2Fh%2Flive%2F%3Fi%3D[redacted]&x=1',
+      ],
+      [`url=%2Flive%2F${id}`, 'url=%2Flive%2F[redacted]'],
     ]) {
       expect(redactLiveURLId(text)).to.equal(expected);
     }

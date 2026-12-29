@@ -56,7 +56,8 @@ export const liveViewerPage = String.raw`<!doctype html>
 <body>
 <header id="bar" hidden>
   <div id="instructions"></div>
-  <button id="done" type="button" hidden></button>
+  <button id="done" type="button" title="Press F6 to move here"
+    aria-keyshortcuts="F6" hidden></button>
 </header>
 <main id="main">
   <p id="status" role="status">Connecting…</p>
@@ -245,6 +246,13 @@ export const liveViewerPage = String.raw`<!doctype html>
     flushMove();
     send(mouse('up', event, { clickCount: click.count }));
   });
+  // The system can take the pointer away. That sends no pointerup.
+  screen.addEventListener('pointercancel', () => {
+    const { x: clientX, y: clientY, button, count: clickCount } = click;
+    if (!interactable || !buttons[button]) return;
+    flushMove();
+    send(mouse('up', { clientX, clientY, button, buttons: 0 }, { clickCount }));
+  });
   screen.addEventListener('pointermove', (event) => {
     if (!interactable) return;
     if (!move) requestAnimationFrame(flushMove);
@@ -266,6 +274,7 @@ export const liveViewerPage = String.raw`<!doctype html>
     if (keys.value) send({ type: 'text', text: keys.value });
     keys.value = '';
   };
+  const held = new Set();
   const sendKey = (key, down, event) =>
     send({ type: 'key', key, down, modifiers: modifiersOf(event) });
   const shortcutOf = (event) => {
@@ -280,9 +289,17 @@ export const liveViewerPage = String.raw`<!doctype html>
     // Letters such as "ö" have no key event of their own. They arrive as text.
     if (event.isComposing || event.getModifierState('AltGraph')) return;
     const command = event.ctrlKey || event.metaKey;
+    // Tab goes to the streamed page, so the keyboard needs another way out.
+    if (event.key === 'F6' && !element('done').hidden) {
+      event.preventDefault();
+      element('done').focus();
+      return;
+    }
     if (namedKeys.includes(event.key)) {
       event.preventDefault();
-      if (!command && !event.altKey) sendKey(event.key, true, event);
+      if (command || event.altKey) return;
+      held.add(event.key);
+      sendKey(event.key, true, event);
       return;
     }
     const shortcut = command && !event.altKey && shortcutOf(event);
@@ -296,7 +313,15 @@ export const liveViewerPage = String.raw`<!doctype html>
     if (event.isComposing || !namedKeys.includes(event.key)) return;
     event.preventDefault();
     // Always sent, so that no key stays down when a modifier was added.
+    held.delete(event.key);
     send({ type: 'key', key: event.key, down: false, modifiers: 0 });
+  });
+  // Another element or window gets the keyup when the focus moves there.
+  keys.addEventListener('blur', () => {
+    for (const key of held) {
+      send({ type: 'key', key, down: false, modifiers: 0 });
+    }
+    held.clear();
   });
   keys.addEventListener('input', (event) => {
     if (!event.isComposing) sendText();

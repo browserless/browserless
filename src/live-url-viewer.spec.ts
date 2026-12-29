@@ -81,6 +81,8 @@ describe('LiveViewerSession', () => {
     }
   }
 
+  const makeViewer = () => ({ end: () => {}, showDialog: () => {} });
+
   const create = (bufferedAmount: number) => {
     const sent: unknown[] = [];
     const client = Object.assign(new EventEmitter(), {
@@ -120,7 +122,7 @@ describe('LiveViewerSession', () => {
 
   it('lets a viewer reload, even when its old socket closes late', async () => {
     const { client, link, sent, session } = create(0);
-    const old = { end: () => {} };
+    const old = makeViewer();
     link.attach(old);
     session.start();
     await sleep(300);
@@ -134,7 +136,7 @@ describe('LiveViewerSession', () => {
 
   it('tells a second viewer that the browser is taken', async () => {
     const { link, sent, session } = create(0);
-    link.attach({ end: () => {} });
+    link.attach(makeViewer());
     await session.start();
     expect(sent).to.deep.equal(['{"type":"ended","reason":"busy"}']);
     link.end('closed');
@@ -142,7 +144,7 @@ describe('LiveViewerSession', () => {
 
   it('forgets a second viewer that leaves while it waits', async () => {
     const { client, link, sent, session } = create(0);
-    const first = { end: () => {} };
+    const first = makeViewer();
     link.attach(first);
     const started = session.start();
     (client as { readyState: number }).readyState = WebSocket.CLOSED;

@@ -146,10 +146,13 @@ export const pageID = (): string => {
 
 /**
  * Hides live URL IDs in text. Anyone who has the ID can open the link, so it
- * must not reach the logs.
+ * must not reach the logs, percent-encoded or not.
  */
 export const redactLiveURLId = (text: string): string =>
-  text.replace(/(\/live\/|[?&]i=|Live URL ")[0-9a-f]{32}/gi, '$1[redacted]');
+  text.replace(
+    /((?:\/|%2f)live(?:\/|%2f)|(?:[?&]|%3f|%26)i(?:=|%3d)|Live URL ")(?:%[0-9a-f]{2}|[0-9a-f]){32}/gi,
+    '$1[redacted]',
+  );
 
 export const createLogger = (domain: string): debug.Debugger => {
   const logger = debug(`browserless.io:${domain}`);

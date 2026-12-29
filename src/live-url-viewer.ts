@@ -5,6 +5,7 @@ import {
   LiveURLViewer,
   Logger,
   attachHeartbeat,
+  getPageEndpoint,
   listPageTargetIds,
 } from '@browserless.io/browserless';
 import { type RawData, WebSocket } from 'ws';
@@ -15,8 +16,10 @@ import { _keyDefinitions as keyDefinitions } from 'puppeteer-core/internal/commo
 
 const MAX_BUFFERED_BYTES = 4_000_000;
 const MAX_QUEUED_MOVES = 20;
-// An open dialog blocks input, so nothing waits longer than this for it.
-const INPUT_TIMEOUT_MS = 1_000;
+const RELEASE_TIMEOUT_MS = 1_000;
+// Input can stay pending for as long as the page is busy.
+const DONE_TIMEOUT_MS = 10_000;
+const DONE_INTERVAL_MS = 20;
 const TAKEOVER_TIMEOUT_MS = 1_000;
 const TAKEOVER_INTERVAL_MS = 50;
 
@@ -128,9 +131,9 @@ export class LiveViewerSession implements LiveURLViewer {
     client.on('message', (data) => this.receive(data));
 
     try {
-      const page = new URL(link.browserEndpoint);
-      page.pathname = `/devtools/page/${link.targetId}`;
-      const cdp = await connectCDP(page.href);
+      const cdp = await connectCDP(
+        getPageEndpoint(link.browserEndpoint, link.targetId),
+      );
       if (this.closed) return cdp.dispose();
       await this.stream(cdp);
     } catch (error) {
@@ -150,6 +153,20 @@ export class LiveViewerSession implements LiveURLViewer {
     this.close();
   }
 
+  /** Called by the link when a dialog opens or closes in the page. */
+  public showDialog(dialog: LiveLink['dialog']): void {
+    this.send(
+      dialog
+        ? {
+            type: 'dialog',
+            kind: dialog.type,
+            message: dialog.message,
+            value: dialog.defaultPrompt,
+          }
+        : { type: 'dialogClosed' },
+    );
+  }
+
   protected async stream(cdp: Connection): Promise<void> {
     const { interactable, instructions, quality, type } = this.link.options;
     this.cdp = cdp;
@@ -157,20 +174,13 @@ export class LiveViewerSession implements LiveURLViewer {
       if (!this.closed) this.link.end('closed');
     });
     cdp.on('Page.screencastFrame', (frame) => this.sendFrame(frame));
-    cdp.on(
-      'Page.javascriptDialogOpening',
-      ({ type: kind, message, defaultPrompt }) =>
-        this.send({ type: 'dialog', kind, message, value: defaultPrompt }),
-    );
-    cdp.on('Page.javascriptDialogClosed', () =>
-      this.send({ type: 'dialogClosed' }),
-    );
     this.send({
       type: 'ready',
       interactable,
       instructions: instructions ?? null,
       doneLabel: interactable && instructions ? 'Done' : null,
     });
+    if (this.link.dialog) this.showDialog(this.link.dialog);
     await Promise.all([
       cdp.send('Page.enable'),
       cdp.send('Page.bringToFront'),
@@ -216,22 +226,14 @@ export class LiveViewerSession implements LiveURLViewer {
     }
     switch (message?.type) {
       case 'done':
-        if (!instructions) return;
-        // The last typed characters must arrive before the link ends.
-        Promise.race([
-          this.input,
-          delay(INPUT_TIMEOUT_MS, undefined, { ref: false }),
-        ]).then(() => this.link.end('userDone'));
+        if (instructions) void this.done();
         return;
       case 'dialog':
         // Skips the queue, because an open dialog blocks all other input.
-        this.cdp
-          ?.send('Page.handleJavaScriptDialog', {
-            accept: message.accept === true,
-            promptText:
-              typeof message.text === 'string' ? message.text : undefined,
-          })
-          .catch(() => {});
+        this.link.answerDialog(
+          message.accept === true,
+          typeof message.text === 'string' ? message.text : undefined,
+        );
         return;
       case 'mouse':
         if (message.event === 'move' && this.queued >= MAX_QUEUED_MOVES) return;
@@ -241,6 +243,17 @@ export class LiveViewerSession implements LiveURLViewer {
       case 'text':
         return this.enqueue(raw.length, () => this.text(message));
     }
+  }
+
+  /** Ends the link after the input before it, unless a dialog blocks that. */
+  protected async done(): Promise<void> {
+    const deadline = Date.now() + DONE_TIMEOUT_MS;
+    let pending = true;
+    void this.input.then(() => (pending = false));
+    do {
+      await delay(DONE_INTERVAL_MS, undefined, { ref: false });
+    } while (pending && !this.link.dialog && Date.now() < deadline);
+    this.link.end('userDone');
   }
 
   protected enqueue(bytes: number, work: () => Promise<unknown>): void {
@@ -359,7 +372,7 @@ export class LiveViewerSession implements LiveURLViewer {
         ),
         cdp.send('Page.stopScreencast'),
       ]),
-      delay(INPUT_TIMEOUT_MS, undefined, { ref: false }),
+      delay(RELEASE_TIMEOUT_MS, undefined, { ref: false }),
     ]).then(() => cdp.dispose());
   }
 }

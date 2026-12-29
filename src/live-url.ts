@@ -7,7 +7,9 @@ import {
   getFinalPathSegment,
   makeExternalURL,
 } from '@browserless.io/browserless';
+import type { Connection, Protocol } from 'puppeteer-core';
 import { BrowserlessManagementRoutes } from './types.js';
+import { CDPSessionEvent } from 'puppeteer-core/internal/api/CDPSession.js';
 import { connectCDP } from './bql/cdp.js';
 import { randomBytes } from 'node:crypto';
 
@@ -70,9 +72,14 @@ export interface LiveURLCompletion {
   reason: LiveURLEndReason | 'viewerDisconnected';
 }
 
-/** The connected person. The link tells it when the link has ended. */
+type LiveURLDialog = Protocol.Page.JavascriptDialogOpeningEvent;
+
+/** The connected person. */
 export interface LiveURLViewer {
+  /** Called when the link has ended. */
   end(reason: LiveURLEndReason): void;
+  /** Called when a dialog opens in the page, and with null when it closes. */
+  showDialog(dialog: LiveURLDialog | null): void;
 }
 
 export const REST_LIVE_URL_DEFAULTS: LiveURLDefaults = {
@@ -123,6 +130,9 @@ export const unavailableOption = (name: string): BadRequest =>
 export class LiveLink {
   public readonly id = randomBytes(16).toString('hex');
   public reason: LiveURLEndReason | null = null;
+  /** The JavaScript dialog that is open in the page. */
+  public dialog: LiveURLDialog | null = null;
+  protected cdp?: Connection;
   protected readonly expiresAt: number;
   protected viewer: LiveURLViewer | null = null;
   protected reported = false;
@@ -139,6 +149,30 @@ export class LiveLink {
     this.expiresAt = Date.now() + options.timeout;
     this.expiry = setTimeout(() => this.end('timeout'), options.timeout);
     this.expiry.unref();
+  }
+
+  /**
+   * Follows the page for as long as the link is open. The browser accepts an
+   * answer to a dialog only from a connection that was there when the dialog
+   * opened. A person who comes later or reloads needs this one.
+   */
+  public watch(cdp: Connection): void {
+    const setDialog = (dialog: LiveURLDialog | null) => {
+      this.dialog = dialog;
+      this.viewer?.showDialog(dialog);
+    };
+    this.cdp = cdp;
+    cdp.on(CDPSessionEvent.Disconnected, () => this.end('closed'));
+    cdp.on('Page.javascriptDialogOpening', setDialog);
+    cdp.on('Page.javascriptDialogClosed', () => setDialog(null));
+    // Nothing waits for the answer. An open dialog or a busy page delays it.
+    cdp.send('Page.enable').catch(() => {});
+  }
+
+  public answerDialog(accept: boolean, promptText?: string): void {
+    this.cdp
+      ?.send('Page.handleJavaScriptDialog', { accept, promptText })
+      .catch(() => {});
   }
 
   /** Takes the only viewer place. Returns false when it is not free. */
@@ -170,6 +204,7 @@ export class LiveLink {
     }
     this.viewer?.end(reason);
     this.viewer = null;
+    this.cdp?.dispose();
     this.report(reason);
     return true;
   }
@@ -278,6 +313,16 @@ const getBrowserEndpoint = (browser: BrowserInstance): string => {
   return endpoint;
 };
 
+/** The CDP address of one page of a browser. */
+export const getPageEndpoint = (
+  browserEndpoint: string,
+  targetId: string,
+): string => {
+  const page = new URL(browserEndpoint);
+  page.pathname = `/devtools/page/${targetId}`;
+  return page.href;
+};
+
 /** Lists the page targets of a browser, the most recently used one first. */
 export const listPageTargetIds = async (
   browserEndpoint: string,
@@ -351,7 +396,8 @@ export const createLiveURL = async (
           `No open page with targetId "${options.targetId}" in this browser.`,
         );
   }
-  // The browser can close while its pages are read. Its links end with it.
+  const cdp = await connectCDP(getPageEndpoint(endpoint, page.targetId));
+  // The browser can close in the meantime. Its links end with it.
   getBrowserEndpoint(browser);
 
   openLinks.get(browserId)?.end('closed');
@@ -359,6 +405,7 @@ export const createLiveURL = async (
     browser.once('close', () => forgetBrowser(browserId));
   }
   const link = new LiveLink(browserId, page.targetId, endpoint, options);
+  link.watch(cdp);
   links.set(link.id, link);
   openLinks.set(browserId, link);
 
