@@ -266,7 +266,7 @@ describe('Chromium live URLs', function () {
         const [endX, endY] = await locate(...to);
         const cdp = await page.createCDPSession();
         // Own times, so that a slow machine does not turn a swipe into a hold.
-        const start = Date.now() / 1000 - 2;
+        const start = Date.now() / 1000;
         const touch = (
           type: 'touchStart' | 'touchMove' | 'touchEnd',
           after: number,
@@ -278,6 +278,7 @@ describe('Chromium live URLs', function () {
             timestamp: start + after / 1000,
           });
         await touch('touchStart', 0, { x, y });
+        await sleep(hold);
         for (let step = 1; step <= 8; step++) {
           await touch('touchMove', hold + step * 16, {
             x: x + ((endX - x) * step) / 8,
