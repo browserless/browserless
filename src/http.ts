@@ -110,6 +110,7 @@ export enum WebsocketRoutes {
   edgePlaywright = '/edge/playwright?(/)',
   firefoxPlaywright = '/firefox/playwright?(/)',
   functionClientConnect = '/function/connect/*',
+  liveViewer = '/live/*',
   page = '/devtools/page/*',
   playwrightChrome = '/playwright/chrome?(/)',
   playwrightChromium = '/playwright/chromium?(/)',
@@ -158,8 +159,12 @@ export enum HTTPRoutes {
 
 export enum HTTPManagementRoutes {
   active = '/active?(/)',
+  browserLive = '/browser/*/live',
+  browserLiveId = '/browser/*/live/*',
+  browserPages = '/browser/*/pages',
   config = '/config?(/)',
   kill = '/kill/+([0-9a-zA-Z-_])?(/)',
+  liveViewer = '/live?(/)',
   meta = '/meta?(/)',
   metrics = '/metrics?(/)',
   metricsTotal = '/metrics/total?(/)',

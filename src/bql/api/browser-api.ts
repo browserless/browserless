@@ -42,6 +42,7 @@ import { EventEmitter } from 'node:events';
 import { RE2JS } from 're2js';
 import { Script } from 'node:vm';
 import TurndownService from 'turndown';
+import { connectCDP } from '../cdp.js';
 
 const restoredLifecycleEvents = [
   'load',
@@ -527,27 +528,7 @@ export class BQLBrowserAPI {
   }
 
   protected async connect(url: string): Promise<Connection> {
-    const { Connection: RawConnection } = await import('puppeteer-core');
-    const { NodeWebSocketTransport } =
-      await import('puppeteer-core/internal/node/NodeWebSocketTransport.js');
-    const logger = () => undefined;
-    const transport = await NodeWebSocketTransport.create(
-      url,
-      undefined,
-      logger,
-    );
-    const Constructor = RawConnection as unknown as new (
-      ...args: unknown[]
-    ) => Connection;
-    return new Constructor(
-      url,
-      transport,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      logger,
-    );
+    return connectCDP(url);
   }
 
   public start(): Promise<void> {

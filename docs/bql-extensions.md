@@ -44,6 +44,18 @@ await new Browserless({ bql }).start();
 Clients can discover `page-tools` through `Query.capabilities`, the HTTP
 `X-BQL-Capabilities` header, or the WebSocket initialization acknowledgement.
 
+`ENABLE_LIVE_URL=true` adds live URLs to the default service only. A project that passes its
+own `BrowserQL` adds them itself, for BrowserQL and for the agent WebSocket:
+
+```ts
+import { BrowserQL, Config, liveURLModule } from '@browserless.io/browserless';
+
+const config = new Config();
+const bql = new BrowserQL({
+  modules: config.hasLiveURL() ? [liveURLModule] : [],
+});
+```
+
 A `BQLModule` has a unique `name`, `typeDefs` as SDL text or a GraphQL
 `DocumentNode`, optional `resolvers` grouped by root type, and optional
 `subscriptionResolvers`. Resolvers receive `(source, args, context, info)`. Subscription

@@ -25,6 +25,7 @@ import {
   PuppeteerLifeCycleEvent,
   SetContentWaitForOptions,
 } from 'puppeteer-core';
+import { type InspectOptions, formatWithOptions } from 'node:util';
 import playwright, { CDPSession } from 'playwright-core';
 import { Duplex } from 'stream';
 import { ServerResponse } from 'http';
@@ -143,8 +144,23 @@ export const pageID = (): string => {
   return `${BLESS_PAGE_IDENTIFIER}${id}`;
 };
 
+/**
+ * Hides live URL IDs in text. Anyone who has the ID can open the link, so it
+ * must not reach the logs.
+ */
+export const redactLiveURLId = (text: string): string =>
+  text.replace(/(\/live\/|[?&]i=|Live URL ")[0-9a-f]{32}/gi, '$1[redacted]');
+
 export const createLogger = (domain: string): debug.Debugger => {
-  return debug(`browserless.io:${domain}`);
+  const logger = debug(`browserless.io:${domain}`);
+  // Loggers made with `.extend()` inherit this function.
+  logger.log = (...args: unknown[]) =>
+    debug.log(
+      redactLiveURLId(
+        formatWithOptions((debug.inspectOpts ?? {}) as InspectOptions, ...args),
+      ),
+    );
+  return logger;
 };
 
 const errorLog = createLogger('error');

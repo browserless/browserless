@@ -15,13 +15,13 @@ export interface ResponseSchema {
   capabilities: Record<string, { available: boolean; primitives: string[] }>;
 }
 
-const manifest: ResponseSchema = {
+const getManifest = (liveURL: boolean): ResponseSchema => ({
   version: 1,
   route: '/chromium/agent',
   capabilities: {
     snapshot: { available: true, primitives: ['snapshot'] },
     'enterprise-session-options': { available: false, primitives: [] },
-    'rest-live-viewer': { available: false, primitives: [] },
+    'rest-live-viewer': { available: liveURL, primitives: [] },
     tabs: {
       available: true,
       primitives: ['getTabs', 'createTab', 'switchTab', 'closeTab'],
@@ -30,7 +30,7 @@ const manifest: ResponseSchema = {
     dialogs: { available: true, primitives: [] },
     downloads: { available: true, primitives: ['getDownloads'] },
   },
-};
+});
 
 export default class ChromiumAgentCapabilitiesGetRoute extends HTTPRoute {
   name = BrowserlessRoutes.ChromiumAgentCapabilitiesGetRoute;
@@ -44,6 +44,6 @@ export default class ChromiumAgentCapabilitiesGetRoute extends HTTPRoute {
   tags = [APITags.management];
 
   async handler(_req: Request, res: ServerResponse): Promise<void> {
-    return jsonResponse(res, 200, manifest);
+    return jsonResponse(res, 200, getManifest(this.config().hasLiveURL()));
   }
 }
