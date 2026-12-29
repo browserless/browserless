@@ -518,6 +518,11 @@ describe('Live URL IDs in the log', () => {
         '?url=http%3A%2F%2Fh%2Flive%2F%3Fi%3D[redacted]&x=1',
       ],
       [`url=%2Flive%2F${id}`, 'url=%2Flive%2F[redacted]'],
+      [`url=%2Flive%2F%3F%2569%3D${id}`, 'url=%2Flive%2F%3F%2569%3D[redacted]'],
+      [
+        `url=%252Flive%252F%253Fi%253D%252530${id.slice(1)}`,
+        'url=%252Flive%252F%253Fi%253D[redacted]',
+      ],
     ]) {
       expect(redactLiveURLId(text)).to.equal(expected);
     }

@@ -144,15 +144,26 @@ export const pageID = (): string => {
   return `${BLESS_PAGE_IDENTIFIER}${id}`;
 };
 
+// Matches a character itself or its percent-encoded form. An address inside
+// another address is encoded once more, which turns "%69" into "%2569".
+const encodable = (char: string, hex: string): string =>
+  `(?:${char}|%(?:25)*${hex})`;
+const slash = encodable('/', '2f');
+const liveURLIdPattern = new RegExp(
+  `(${slash}live${slash}|` +
+    encodable('[?&]', '(?:3f|26)') +
+    encodable('i', '69') +
+    encodable('=', '3d') +
+    `|Live URL ")${encodable('[0-9a-f]', '(?:3\\d|[46][1-6])')}{32}`,
+  'gi',
+);
+
 /**
  * Hides live URL IDs in text. Anyone who has the ID can open the link, so it
  * must not reach the logs, percent-encoded or not.
  */
 export const redactLiveURLId = (text: string): string =>
-  text.replace(
-    /((?:\/|%2f)live(?:\/|%2f)|(?:[?&]|%3f|%26)(?:i|%69)(?:=|%3d)|Live URL ")(?:%[0-9a-f]{2}|[0-9a-f]){32}/gi,
-    '$1[redacted]',
-  );
+  text.replace(liveURLIdPattern, '$1[redacted]');
 
 export const createLogger = (domain: string): debug.Debugger => {
   const logger = debug(`browserless.io:${domain}`);
