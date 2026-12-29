@@ -163,6 +163,7 @@ export class LiveLink {
     };
     this.cdp = cdp;
     cdp.on(CDPSessionEvent.Disconnected, () => this.end('closed'));
+    cdp.on('Inspector.targetCrashed', () => this.end('closed'));
     cdp.on('Page.javascriptDialogOpening', setDialog);
     cdp.on('Page.javascriptDialogClosed', () => setDialog(null));
     // Nothing waits for the answer. An open dialog or a busy page delays it.
@@ -315,6 +316,16 @@ const getBrowserEndpoint = (browser: BrowserInstance): string => {
   return endpoint;
 };
 
+/** Waits for the browser. It or its tab can close at any time. */
+const fromBrowser = async <T>(answer: Promise<T>): Promise<T> => {
+  try {
+    return await answer;
+  } catch (error) {
+    if ((error as Error).name === 'TimeoutError') throw error;
+    throw new NotFound('The browser or the tab has just closed.');
+  }
+};
+
 /** The CDP address of one page of a browser. */
 export const getPageEndpoint = (
   browserEndpoint: string,
@@ -345,12 +356,11 @@ export const listBrowserPages = async (
   browser: BrowserInstance,
 ): Promise<BrowserPage[]> => {
   const endpoint = getBrowserEndpoint(browser);
-  const cdp = await connectCDP(endpoint);
+  const cdp = await fromBrowser(connectCDP(endpoint));
   try {
-    const [ids, { targetInfos }] = await Promise.all([
-      listPageTargetIds(endpoint),
-      cdp.send('Target.getTargets'),
-    ]);
+    const [ids, { targetInfos }] = await fromBrowser(
+      Promise.all([listPageTargetIds(endpoint), cdp.send('Target.getTargets')]),
+    );
     // `/json/list` knows the order, and only CDP knows the browser context.
     return ids
       .map((id) => targetInfos.find((target) => target.targetId === id))
@@ -398,7 +408,9 @@ export const createLiveURL = async (
           `No open page with targetId "${options.targetId}" in this browser.`,
         );
   }
-  const cdp = await connectCDP(getPageEndpoint(endpoint, page.targetId));
+  const cdp = await fromBrowser(
+    connectCDP(getPageEndpoint(endpoint, page.targetId)),
+  );
   // The browser can close in the meantime. Its links end with it.
   getBrowserEndpoint(browser);
 

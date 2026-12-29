@@ -1,11 +1,17 @@
+import { type AddressInfo, createServer } from 'node:net';
 import {
   BQL_LIVE_URL_DEFAULTS,
   BadRequest,
+  ChromiumCDP,
   LiveURLDefaults,
+  NotFound,
   REST_LIVE_URL_DEFAULTS,
+  createLiveURL,
+  listBrowserPages,
   parseLiveURLOptions,
 } from '@browserless.io/browserless';
 import { expect } from 'chai';
+import { once } from 'node:events';
 
 const PAID_OPTIONS = [
   'mode',
@@ -153,6 +159,33 @@ describe('parseLiveURLOptions', () => {
         );
       }
       expect(() => parse({ [name]: undefined })).to.not.throw();
+    }
+  });
+});
+
+describe('A browser that has just stopped', () => {
+  it('is reported as not found', async () => {
+    const server = createServer().listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    server.close();
+    await once(server, 'close');
+    // The address outlives the process for a moment.
+    const browser = Object.create(ChromiumCDP.prototype, {
+      wsEndpoint: {
+        value: () => `ws://127.0.0.1:${port}/devtools/browser/x`,
+      },
+    }) as ChromiumCDP;
+    for (const work of [
+      () => listBrowserPages(browser),
+      () => createLiveURL(browser, {}, REST_LIVE_URL_DEFAULTS, 'http://x'),
+    ]) {
+      const error = await work().then(
+        () => null,
+        (reason) => reason,
+      );
+      expect(error).to.be.instanceOf(NotFound);
+      expect(error.message).to.equal('The browser or the tab has just closed.');
     }
   });
 });

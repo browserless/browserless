@@ -92,9 +92,8 @@ export const liveViewerPage = String.raw`<!doctype html>
     lost: 'Connection lost.',
   };
   const namedKeys = [
-    'Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Insert', 'ArrowUp',
-    'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp',
-    'PageDown', 'Shift',
+    'Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown',
+    'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Shift',
   ];
 
   let size = { width: 1, height: 1 };
@@ -201,7 +200,7 @@ export const liveViewerPage = String.raw`<!doctype html>
     (event.altKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) |
     (event.metaKey ? 4 : 0) | (event.shiftKey ? 8 : 0);
 
-  const buttons = ['left', 'middle', 'right'];
+  const buttons = { 0: 'left', 2: 'right' };
   let click = { time: 0, x: 0, y: 0, button: -1, count: 0 };
   let move = null;
   const flushMove = () => {
@@ -335,10 +334,10 @@ export const liveViewerPage = String.raw`<!doctype html>
 
   const id = new URLSearchParams(location.search).get('i');
   if (!id) return end('notFound');
-  // Relative to this page, so that a path prefix of the server is kept.
+  // The path of this page is kept, because the server can have a path prefix.
   const address = new URL(
-    location.pathname.replace(/\/*$/, '/') + encodeURIComponent(id),
-    location.href,
+    location.origin + location.pathname.replace(/\/*$/, '/') +
+    encodeURIComponent(id),
   );
   address.protocol = address.protocol.replace('http', 'ws');
   socket = new WebSocket(address);

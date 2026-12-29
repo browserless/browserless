@@ -14,6 +14,7 @@ import { WebSocket } from 'ws';
 import { chromium } from 'playwright-core';
 import { expect } from 'chai';
 import { fileURLToPath } from 'node:url';
+import { liveViewerPage } from '../../../live-url-page.js';
 import { once } from 'node:events';
 
 const token = 'local-live-url-token';
@@ -580,6 +581,53 @@ describe('Chromium live URLs', function () {
         await eventually(() => page.evaluate(() => window.scrollY > 0));
       });
 
+      it('pastes only what the person has copied', async () => {
+        await start();
+        const { browserId, page } = await openFixture(headless);
+        const { browser: person } = await open();
+        const { liveURL, liveURLId } = await create(browserId, {
+          interactable: true,
+        });
+        const copy = async (from: Page, text: string) => {
+          await from.$eval(
+            '#text',
+            (el, content) => ((el as HTMLInputElement).value = content),
+            text,
+          );
+          await from.click('#text', { count: 3 });
+          await from.keyboard.down('Control');
+          await from.keyboard.press('KeyC', { commands: ['Copy'] });
+          await from.keyboard.up('Control');
+        };
+        await copy(page, 'by the script');
+        const raw = await view(liveURLId);
+        await eventually(() => raw.frames.length);
+        await page.focus('#next');
+        for (const down of [true, false]) {
+          const event = down ? 'down' : 'up';
+          const at = { x: 100, y: 125, clickCount: 1 };
+          raw.send({ type: 'key', key: 'Insert', down, modifiers: 8 });
+          raw.send({ type: 'mouse', event, button: 'middle', ...at });
+        }
+        raw.send({ type: 'text', text: 'typed' });
+        await eventually(async () => (await value(page, '#next')).length >= 5);
+        await sleep(500);
+        expect(await value(page, '#next')).to.equal('typed');
+        raw.socket.close();
+        await raw.closed;
+
+        const own = await person.newPage();
+        await own.setContent('<input id="text">');
+        await copy(own, ' by the person');
+        const viewer = await visit(person, liveURL);
+        await viewer.streaming();
+        await page.focus('#next');
+        await viewer.page.keyboard.down('Shift');
+        await viewer.page.keyboard.press('Insert');
+        await viewer.page.keyboard.up('Shift');
+        await hasValue(page, '#next', 'typed by the person');
+      });
+
       it('answers a dialog, clicks Done, and the script goes on', async () => {
         await start();
         const { browserId, page } = await openFixture(headless);
@@ -663,6 +711,58 @@ describe('Chromium live URLs', function () {
   }
 
   describe('viewers', () => {
+    it('connects to the server that sent the page', async () => {
+      await start();
+      const { browser: person } = await open();
+      const upgrades: string[] = [];
+      const serve = async (name: string) => {
+        const server = createServer((_req, res) => {
+          res.setHeader('Content-Type', 'text/html');
+          res.end(liveViewerPage);
+        }).listen(0, '127.0.0.1');
+        server.on('upgrade', (req, socket) => {
+          upgrades.push(`${name} ${req.url}`);
+          socket.destroy();
+        });
+        await once(server, 'listening');
+        const { port } = server.address() as AddressInfo;
+        return { server, address: `127.0.0.1:${port}` };
+      };
+      const [first, second] = [await serve('first'), await serve('second')];
+      try {
+        for (const [path, expected] of [
+          ['/live/?i=1', '/live/1'],
+          ['/prefix/live?i=a/b', '/prefix/live/a%2Fb'],
+          [`//${second.address}/live?i=1`, `//${second.address}/live/1`],
+          [`//${second.address}/live/?i=1`, `//${second.address}/live/1`],
+        ]) {
+          const viewer = await visit(person, `http://${first.address}${path}`);
+          await eventually(
+            viewer.status,
+            (text) => text === 'Connection lost.',
+          );
+          expect(upgrades.splice(0), path).to.deep.equal([`first ${expected}`]);
+        }
+      } finally {
+        first.server.close();
+        second.server.close();
+      }
+    });
+
+    it('ends a link when its tab crashes', async () => {
+      await start();
+      const { browserId, page } = await openFixture();
+      const { liveURLId } = await create(browserId);
+      const viewer = await view(liveURLId);
+      await eventually(() => viewer.frames.length);
+      page.goto('chrome://crash').catch(() => undefined);
+      expect(await viewer.ended()).to.equal('closed');
+      expect(await statusOf(browserId, liveURLId)).to.include({
+        status: 'closed',
+        reason: 'closed',
+      });
+    });
+
     it('shows Done only on a link with control and instructions', async () => {
       await start();
       const { browserId } = await openFixture();

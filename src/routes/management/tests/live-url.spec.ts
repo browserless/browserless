@@ -1,6 +1,7 @@
 import { Browserless, Config, Metrics } from '@browserless.io/browserless';
 import { WebSocket } from 'ws';
 import { expect } from 'chai';
+import { get } from 'node:http';
 import getPort from 'get-port';
 import { once } from 'node:events';
 
@@ -100,6 +101,23 @@ describe('Live URL management APIs', function () {
     expect(new Set(pages).size).to.equal(1);
     expect(pages[0]).to.not.match(/https?:\/\//);
     expect(pages[0]).to.not.match(/<(script|link|img|iframe)[^>]+src=/);
+  });
+
+  it('serves the viewer page at its own path only', async () => {
+    await start('true');
+    const { hostname, port } = new URL(`http://${host}`);
+    // Not fetch(), which changes some of these paths.
+    const statusOf = async (path: string) => {
+      const [response] = await once(get({ hostname, port, path }), 'response');
+      response.resume();
+      return response.statusCode;
+    };
+    for (const path of ['/live', '/live/', `/live/?i=${id}`]) {
+      expect(await statusOf(path), path).to.equal(200);
+    }
+    for (const path of ['//x/live', '//x/live/', '/\\x/live', '/x/live/']) {
+      expect(await statusOf(path), path).to.equal(404);
+    }
   });
 
   it('tells the viewer that a link is not valid', async () => {

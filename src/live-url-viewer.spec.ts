@@ -18,7 +18,7 @@ describe('isAllowedViewerKey', () => {
   it('allows printable characters and the editing keys', () => {
     for (const key of [
       ...['a', 'Z', '1', ' ', '/', 'ö', '€', '😀'],
-      ...['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'Insert'],
+      ...['Enter', 'Tab', 'Escape', 'Backspace', 'Delete'],
       ...['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
       ...['Home', 'End', 'PageUp', 'PageDown', 'Shift'],
     ]) {
@@ -58,15 +58,25 @@ describe('isAllowedViewerKey', () => {
     for (const key of [
       ...Array.from({ length: 24 }, (_, index) => `F${index + 1}`),
       ...['ContextMenu', 'BrowserBack', 'Control', 'Alt', 'Meta', 'Dead'],
+      ...['Insert', 'Copy', 'Cut', 'Paste', 'NumpadDecimal', 'Numpad0'],
       ...['', 'ab', '\n', '\u0000', undefined, null, 1, {}, ['a']],
     ]) {
       expect(allowed(key), String(key)).to.equal(false);
+      expect(allowed(key, SHIFT), `Shift+${key}`).to.equal(false);
     }
   });
 });
 
 describe('LiveViewerSession', () => {
   class Session extends LiveViewerSession {
+    public async click(message: Record<string, unknown>) {
+      const events: unknown[] = [];
+      this.cdp = {
+        send: async (_method: string, params: unknown) => events.push(params),
+      } as unknown as Connection;
+      await this.mouse({ type: 'mouse', x: 1, y: 2, ...message });
+      return events;
+    }
     public acknowledged: number[] = [];
     public frame(sessionId: number) {
       this.cdp = {
@@ -118,6 +128,24 @@ describe('LiveViewerSession', () => {
     session.frame(1);
     expect(session.acknowledged).to.deep.equal([1]);
     expect(sent).to.deep.equal([]);
+  });
+
+  it('forwards the left and the right button only', async () => {
+    const { link, session } = create(0);
+    for (const button of ['left', 'right']) {
+      const events = await session.click({ event: 'down', button, buttons: 7 });
+      expect(events, button).to.have.length(1);
+      expect(events[0]).to.include({ button, buttons: 3 });
+    }
+    for (const button of ['middle', 'back', 'none', undefined]) {
+      for (const event of ['down', 'up']) {
+        const events = await session.click({ event, button, buttons: 4 });
+        expect(events, `${event} ${button}`).to.deep.equal([]);
+      }
+    }
+    const [move] = await session.click({ event: 'move', button: 'middle' });
+    expect(move).to.include({ type: 'mouseMoved', button: 'none' });
+    link.end('closed');
   });
 
   it('lets a viewer reload, even when its old socket closes late', async () => {

@@ -34,7 +34,6 @@ const NAMED_KEYS = [
   'Escape',
   'Backspace',
   'Delete',
-  'Insert',
   'ArrowUp',
   'ArrowDown',
   'ArrowLeft',
@@ -52,7 +51,9 @@ const MOUSE_EVENTS = {
   move: 'mouseMoved',
   wheel: 'mouseWheel',
 } as const;
-const MOUSE_BUTTONS = ['left', 'middle', 'right'];
+const MOUSE_BUTTONS = ['left', 'right'];
+// The bits of these two buttons in `MouseEvent.buttons`.
+const MOUSE_BUTTONS_MASK = 3;
 
 type Message = Record<string, unknown>;
 
@@ -61,7 +62,8 @@ const number = (value: unknown): number =>
 
 /**
  * Decides which keys a viewer may press. Every other combination could reach
- * the browser itself, for example its history or its developer tools.
+ * the browser itself, for example its history or its developer tools. Pasted
+ * text arrives as a `text` message, so no key and no button may paste.
  */
 export const isAllowedViewerKey = (message: Message): boolean => {
   const { key } = message;
@@ -285,7 +287,7 @@ export class LiveViewerSession implements LiveURLViewer {
       button: MOUSE_BUTTONS.includes(button)
         ? (button as Protocol.Input.MouseButton)
         : 'none',
-      buttons: number(message.buttons) & 7,
+      buttons: number(message.buttons) & MOUSE_BUTTONS_MASK,
       clickCount: clicks ? number(message.clickCount) || 1 : 0,
       modifiers: this.modifiers(message),
       ...(type === 'mouseWheel' && {

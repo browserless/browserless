@@ -150,7 +150,8 @@ const encodable = (char: string, hex: string): string =>
   `(?:${char}|%(?:25)*${hex})`;
 const slash = encodable('/', '2f');
 const liveURLIdPattern = new RegExp(
-  `(${slash}live${slash}|` +
+  // A mistyped address can have other path segments in front of the ID.
+  `(${slash}live${slash}(?:[^\\s?&=%"/]{0,64}${slash}){0,4}?|` +
     encodable('[?&]', '(?:3f|26)') +
     encodable('i', '69') +
     encodable('=', '3d') +
