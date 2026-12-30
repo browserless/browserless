@@ -37,6 +37,8 @@ import {
   dedent,
   exists,
   getRouteFiles,
+  liveURLModule,
+  liveURLRoutes,
   makeExternalURL,
   normalizeFileProtocol,
   printLogo,
@@ -142,10 +144,14 @@ export class Browserless extends EventEmitter {
     webhooks?: Browserless['webhooks'];
   } = {}) {
     super();
-    this.bql = bql ?? new BrowserQL();
+    this.config = config || new Config();
+    this.bql =
+      bql ??
+      new BrowserQL(
+        this.config.hasLiveURL() ? { modules: [liveURLModule] } : {},
+      );
     this.Logger = LoggerOverride ?? BlessLogger;
     this.logger = new this.Logger('index');
-    this.config = config || new Config();
     this.metrics = metrics || new Metrics();
     this.token = token || new Token(this.config);
     this.hooks = hooks || new Hooks();
@@ -543,6 +549,14 @@ export class Browserless extends EventEmitter {
   }
 
   public async start() {
+    if (!this.config.hasLiveURL()) {
+      this.disableRoutes(...liveURLRoutes);
+    } else if (this.config.getStrictTokenUse()) {
+      throw new InvalidConfig(
+        'ENABLE_LIVE_URL cannot be used with STRICT_TOKEN_USE, because people open live URLs without a token. Disable one of them.',
+      );
+    }
+
     if (!this.config.getToken()) {
       if (this.config.getStrictTokenUse()) {
         throw new InvalidConfig(

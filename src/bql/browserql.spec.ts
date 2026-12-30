@@ -4,6 +4,7 @@ import {
   BQLBrowserAPI,
   Context,
   defineBQLModule,
+  liveURLModule,
 } from '@browserless.io/browserless';
 
 const options = {} as ConstructorParameters<typeof BQLBrowserAPI>[0];
@@ -552,6 +553,7 @@ describe('BrowserQL schema and execution', () => {
       'proxy',
       'verify',
       'liveURL',
+      'closeLiveURL',
       'reconnect',
       'loadSecret',
       'saveSecret',
@@ -570,5 +572,24 @@ describe('BrowserQL schema and execution', () => {
         ).errors?.length,
       );
     }
+  });
+
+  it('adds live URLs only through their module', async () => {
+    const service = new BrowserQL({ modules: [liveURLModule] });
+    const { schema } = service;
+    assert.ok(schema.getMutationType()?.getFields().liveURL);
+    assert.ok(schema.getMutationType()?.getFields().closeLiveURL);
+    assert.ok(schema.getSubscriptionType()?.getFields().liveComplete);
+    assert.equal(
+      new BrowserQL().schema.getSubscriptionType()?.getFields().liveComplete,
+      undefined,
+    );
+    const context = service.createContext(options);
+    const { errors } = await service.execute(
+      { query: 'mutation { liveURL(steps: ["a"]) { liveURL } }' },
+      context,
+    );
+    assert.match(errors?.[0].message ?? '', /"steps"/);
+    await context.close();
   });
 });

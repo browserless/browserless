@@ -325,6 +325,7 @@ export class Config extends EventEmitter {
   protected installedBinaries: Map<string, Array<[number, string, string]>> =
     new Map();
   protected enableDebugger = process.env.ENABLE_DEBUGGER === 'true';
+  protected enableLiveURL = process.env.ENABLE_LIVE_URL === 'true';
 
   public getRoutes(): string {
     return this.routes;
@@ -646,6 +647,13 @@ export class Config extends EventEmitter {
 
   public async hasDebugger(): Promise<boolean> {
     return this.enableDebugger && (await exists(this.debuggerDir));
+  }
+
+  /**
+   * If true, live URLs let a person watch and control a running browser.
+   */
+  public hasLiveURL(): boolean {
+    return this.enableLiveURL;
   }
 
   /**

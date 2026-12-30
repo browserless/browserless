@@ -2,6 +2,7 @@ export * from './api/browser-api.js';
 export * from './agent/index.js';
 export * from './browserql.js';
 export * from './context.js';
+export * from './live.js';
 export * from './module.js';
 export * from './schema/build.js';
 export * from './executor.js';

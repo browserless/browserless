@@ -140,6 +140,60 @@ until the socket closes or its session deadline expires. Legacy mode does not
 use connection initialization or operation IDs; use `graphql-transport-ws` for
 subscriptions and per-operation cancellation.
 
+## Live URLs
+
+A live URL lets a person watch and control the browser of the session. The server must
+run with `ENABLE_LIVE_URL=true`. Otherwise these fields are not in the schema, and the
+`live` capability is not reported.
+
+```graphql
+mutation {
+  liveURL(
+    instructions: "Type the code from your phone, then click Done."
+    timeout: 300000
+  ) {
+    browserId
+    liveURLId
+    liveURL
+  }
+}
+```
+
+| Argument       | Default     | Meaning                                                              |
+| -------------- | ----------- | -------------------------------------------------------------------- |
+| `targetId`     | current tab | The tab to show, as listed by `windows`                              |
+| `timeout`      | `30000`     | Lifetime of the link in milliseconds                                 |
+| `interactable` | `true`      | Allow the person to click and type                                   |
+| `type`         | `jpeg`      | `jpeg` or `png`                                                      |
+| `quality`      | `70`        | Image quality from 1 to 100. Ignored for `png`                       |
+| `instructions` | none        | Plain text for the person. Links with control also get a Done button |
+
+`closeLiveURL(liveURLId: ...)` closes a link and keeps the browser running. A new link also
+closes the open one.
+
+The `liveComplete` subscription sends one event for each link:
+
+```graphql
+subscription {
+  liveComplete {
+    liveURLId
+    reason
+    targetId
+  }
+}
+```
+
+| Reason               | Meaning                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| `userDone`           | The person clicked Done                                                              |
+| `timeout`            | The link reached its timeout                                                         |
+| `closed`             | The link was closed or replaced, or its tab was closed                               |
+| `viewerDisconnected` | The person left and did not come back within two seconds. The link itself stays open |
+
+Use a WebSocket session. An HTTP request closes its browser when it returns, and the link
+ends with it. The link also ends when the session reaches its deadline, whatever its own
+`timeout` says.
+
 ## Exporting results within an operation
 
 The `@export` directive makes an earlier result available to later fields in the

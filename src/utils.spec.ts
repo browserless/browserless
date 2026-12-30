@@ -7,8 +7,11 @@ import path from 'path';
 import { PassThrough } from 'stream';
 import {
   Config,
+  Logger,
+  NotFound,
   closeProxiedSocket,
   contentTypes,
+  createLogger,
   generateScratchDir,
   getFinalPathSegment,
   getPageContent,
@@ -16,11 +19,14 @@ import {
   isSocketProxied,
   makeDefaultScreenInfoArg,
   markSocketAsProxied,
+  redactLiveURLId,
   toSetContentOptions,
   writeResponse,
 } from '@browserless.io/browserless';
 import { Page } from 'puppeteer-core';
 import type { Request } from '@browserless.io/browserless';
+import debug from 'debug';
+import sinon from 'sinon';
 
 describe('Utils', () => {
   describe('#makeDefaultScreenInfoArg', () => {
@@ -489,5 +495,104 @@ describe('WebSocket close signal (#5591)', () => {
     const socket = new PassThrough();
     socket.destroy();
     expect(() => closeProxiedSocket(socket, 1013, 'x')).to.not.throw();
+  });
+});
+
+describe('Live URL IDs in the log', () => {
+  const id = '0123456789abcdef0123456789abcdef';
+  const other = 'fedcba9876543210fedcba9876543210';
+
+  it('replaces the ID in every form, at every place and in any case', () => {
+    for (const [text, expected] of [
+      [`/live/${id}`, '/live/[redacted]'],
+      [`/browser/x/live/${id}?a=1`, '/browser/x/live/[redacted]?a=1'],
+      [`http://h/live/?i=${id}`, 'http://h/live/?i=[redacted]'],
+      [`/live/?a=1&i=${id}&b=2`, '/live/?a=1&i=[redacted]&b=2'],
+      [`/live//${id}`, '/live//[redacted]'],
+      [`/live/x/${id}?a=1`, '/live/x/[redacted]?a=1'],
+      [`/live/${id}/live/${other}`, '/live/[redacted]/live/[redacted]'],
+      [
+        `/live/?i=${id}/x/live/${other}`,
+        '/live/?i=[redacted]/x/live/[redacted]',
+      ],
+      [`url=%2Flive%2F%2F${id}`, 'url=%2Flive%2F%2F[redacted]'],
+      [`url=%2Flive%2Fx%2Fy%2F${id}`, 'url=%2Flive%2Fx%2Fy%2F[redacted]'],
+      [`Live URL "${id}" wasn't`, `Live URL "[redacted]" wasn't`],
+      [`/LIVE/${id.toUpperCase()}`, '/LIVE/[redacted]'],
+      [`/live/${id} then ?i=${other}`, '/live/[redacted] then ?i=[redacted]'],
+      [`/live/?i=%30${id.slice(1)}`, '/live/?i=[redacted]'],
+      [`/live/?%69=${id}`, '/live/?%69=[redacted]'],
+      [
+        `?url=http%3A%2F%2Fh%2Flive%2F%3Fi%3D${id}&x=1`,
+        '?url=http%3A%2F%2Fh%2Flive%2F%3Fi%3D[redacted]&x=1',
+      ],
+      [`url=%2Flive%2F${id}`, 'url=%2Flive%2F[redacted]'],
+      [`url=%2Flive%2F%3F%2569%3D${id}`, 'url=%2Flive%2F%3F%2569%3D[redacted]'],
+      [
+        `url=%252Flive%252F%253Fi%253D%252530${id.slice(1)}`,
+        'url=%252Flive%252F%253Fi%253D[redacted]',
+      ],
+    ]) {
+      expect(redactLiveURLId(text)).to.equal(expected);
+    }
+  });
+
+  it('leaves other text alone', () => {
+    for (const text of ['', 'GET: /sessions', `/kill/${id}`, '/live/index']) {
+      expect(redactLiveURLId(text)).to.equal(text);
+    }
+  });
+
+  describe('loggers', () => {
+    let log: sinon.SinonStub;
+    let namespaces: string;
+
+    beforeEach(() => {
+      log = sinon.stub(debug, 'log');
+      namespaces = debug.disable();
+      debug.enable('browserless.io:redaction*,browserless.io:error');
+    });
+
+    afterEach(() => {
+      log.restore();
+      debug.enable(namespaces);
+    });
+
+    const output = () => log.getCalls().map(({ args }) => args.join(' '));
+
+    it('redacts strings, objects and errors, also after extend()', () => {
+      for (const logger of [
+        createLogger('redaction'),
+        createLogger('redaction').extend('child'),
+      ]) {
+        log.resetHistory();
+        logger(`GET: /live/${id}`);
+        logger('%s %o', 'request', { url: `/browser/x/live/${id}` });
+        logger(new Error(`Live URL "${id}" wasn't found.`));
+        logger('%s of %d', 'one', 2);
+        const lines = output();
+        expect(lines).to.have.length(4);
+        expect(lines.join('\n')).to.not.include(id);
+        for (const line of lines.slice(0, 3)) {
+          expect(line).to.include('[redacted]');
+        }
+        expect(lines[3]).to.include('one of 2');
+      }
+    });
+
+    it('redacts the request path in front of a line, and error classes', () => {
+      new Logger('redaction', {
+        method: 'get',
+        parsed: new URL(`http://localhost/browser/x/live/${id}`),
+        headers: {},
+        socket: { remoteAddress: '127.0.0.1' },
+      } as unknown as Request).info('Hello');
+      new NotFound(`Live URL "${id}" wasn't found.`);
+      const lines = output();
+      expect(lines).to.have.length(2);
+      expect(lines[0]).to.include('/browser/x/live/[redacted]');
+      expect(lines[0]).to.include('Hello');
+      expect(lines[1]).to.include('Live URL "[redacted]"');
+    });
   });
 });

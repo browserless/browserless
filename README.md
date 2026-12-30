@@ -64,6 +64,7 @@
 - [Get Started in Seconds](#-get-started-in-seconds)
 - [BrowserQL](#browserql)
 - [Agent WebSocket](#agent-websocket)
+- [Live URLs](#live-urls)
 - [Features](#-features)
 - [Customisable Deployment Options](#-customisable-deployment-options)
 - [Why Browserless?](#-why-browserless)
@@ -229,12 +230,69 @@ supports without starting a browser.
 - [Self-host the MCP server with open-source Browserless](https://docs.browserless.io/mcp/browserless-mcp-server/self-host-open-source?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=agent):
   connect Claude Code, Cursor, VS Code or Codex to this endpoint
 
+## Live URLs
+
+A live URL shows a running browser to a person and, if you allow it, lets them click,
+type and scroll in it. Use it when a script reaches a step that only a person can do,
+such as a one-time code. The script goes on in the same page afterwards.
+
+Live URLs are off by default. Set `ENABLE_LIVE_URL=true` to turn them on:
+
+```bash
+docker run -d -p 127.0.0.1:3000:3000 -e TOKEN \
+  -e ENABLE_LIVE_URL=true \
+  -e EXTERNAL=http://localhost:3000 \
+  -e TIMEOUT=600000 \
+  ghcr.io/browserless/chromium
+```
+
+- `EXTERNAL` is the address that people use to reach the server. Every link starts with it.
+- `TIMEOUT` is the longest time in milliseconds that a session can run, 30 seconds by default.
+  A link ends with its session, so give the person enough time.
+- `STRICT_TOKEN_USE=true` cannot be combined with live URLs, because the person has no token.
+  The server refuses to start when both are set.
+
+Take the `browserId` of the running browser from `GET /sessions`, then create a link:
+
+```bash
+curl -X POST "http://localhost:3000/browser/$BROWSER_ID/live?token=$TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"interactable": true, "instructions": "Type the code from your phone, then click Done."}'
+```
+
+| Request                                        | What it does                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------------- |
+| `GET /browser/{browserId}/pages`               | Lists the open tabs. Pass a `targetId` to choose the tab to show |
+| `POST /browser/{browserId}/live`               | Creates a link and ends the open one of the same browser         |
+| `GET /browser/{browserId}/live/{liveURLId}`    | Tells whether the link is open, and why it ended                 |
+| `DELETE /browser/{browserId}/live/{liveURLId}` | Closes the link. The browser keeps running                       |
+
+| Option         | Default  | Meaning                                                              |
+| -------------- | -------- | -------------------------------------------------------------------- |
+| `interactable` | `false`  | Allow the person to click and type                                   |
+| `instructions` | none     | Plain text for the person. Links with control also get a Done button |
+| `timeout`      | `900000` | Lifetime of the link in milliseconds. 15 minutes is also the maximum |
+| `targetId`     | open tab | The tab to show. The link stays on it                                |
+| `type`         | `jpeg`   | `jpeg` or `png`                                                      |
+| `quality`      | `70`     | Image quality from 1 to 100, for `jpeg`                              |
+
+Anyone who has a link can use it until it ends, so share it with care. One person can
+use a link at a time. Drop-down lists work with the keyboard only: focus the list, press
+the arrow keys, then Enter. On a touch screen, a swipe up or down scrolls. To drag, move
+sideways, or hold for half a second first. The person can answer JavaScript dialogs that
+open while the link exists. One that was open before needs an answer from your script.
+In BrowserQL and agent sessions Browserless answers dialogs itself. Live URLs need a
+Chromium, Chrome or Edge browser that was not started through Playwright's own protocol.
+[BrowserQL](docs/bql.md#live-urls) and the agent WebSocket can create links too, with
+`liveURL`.
+
 ## ✨ Features
 
 ### General Features
 
 - **Parallelism and queueing** — Handle multiple sessions with configurable concurrency limits
 - **Debug Viewer** — Actively view and debug running browser sessions in real-time
+- **[Live URLs](#live-urls)** — Send a person a link to watch and control a running browser, so they can finish a step for your script
 - **Unforked libraries** — Works seamlessly with standard Puppeteer and Playwright
 - **[Agent WebSocket](#agent-websocket)** — Drive Chromium with JSON commands and page snapshots, directly or through a self-hosted MCP server
 - **Fonts & emoji** — All system fonts and emoji support out-of-the-box
@@ -247,7 +305,7 @@ supports without starting a browser.
 Our [Self-serve cloud and Enterprise offerings](https://www.browserless.io/pricing/?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=features) include all the general features plus extras, such as:
 
 - **[BrowserQL](https://www.browserless.io/feature/browserql?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=features)** for avoiding detectors and solving captchas
-- **[Hybrid automations](https://docs.browserless.io/baas/interactive-browser-sessions/hybrid-automation?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=features)** for streaming live browser sessions during scripts
+- **[Advanced live view](https://docs.browserless.io/baas/interactive-browser-sessions/hybrid-automation?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=features)** for live URLs with a mobile keyboard, native pickers, file upload and several viewers
 - **[Persistent Sessions](https://docs.browserless.io/baas/session-management/persisting-state?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=features)** for persisting browser state (cookies, cache, localStorage) across multiple sessions with configurable data retention up to 90 days
 - **[Session Replay](https://docs.browserless.io/baas/interactive-browser-sessions/session-replay?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=features)** for recording and debugging browser sessions with event capture and video playback
 - **[Chrome Extensions Support](https://docs.browserless.io/baas/features/browser-extensions?utm_source=github&utm_medium=referral&utm_campaign=oss-readme&utm_content=features)** for loading custom extensions including ad blockers, captcha solvers, etc.
@@ -274,6 +332,7 @@ Select the deployment model that best fits your needs:
 Free, self-hosted solution with core browser automation capabilities.
 
 Set `ENABLE_DEBUGGER=true` to enable the built-in debugger UI on images that include it.
+Set `ENABLE_LIVE_URL=true` to enable [live URLs](#live-urls).
 
 **Best for:** Testing, development, and small projects
 

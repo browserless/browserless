@@ -180,6 +180,14 @@ export class BrowserManager {
     );
   }
 
+  /** Finds a running browser by the ID that `/sessions` shows. */
+  public findBrowser(id: string): BrowserInstance | null {
+    for (const [browser, session] of this.browsers) {
+      if (session.id === id) return browser;
+    }
+    return null;
+  }
+
   /**
    * Selects the HTTP address a function or download page uses to reach this
    * server. Null keeps the server's own address.

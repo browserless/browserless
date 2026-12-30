@@ -225,6 +225,22 @@ describe('STRICT_TOKEN_USE', () => {
       expect(code).to.equal(1);
       expect(stderr).to.include('Set TOKEN or disable STRICT_TOKEN_USE.');
     });
+
+    for (const token of ['', 'browserless']) {
+      it(`exits 1 when live URLs are on too, with TOKEN="${token}"`, async () => {
+        const { code, stderr } = await run({
+          DEBUG: '-*',
+          ENABLE_LIVE_URL: 'true',
+          PORT: String(await getPort()),
+          STRICT_TOKEN_USE: 'true',
+          TOKEN: token,
+        });
+        expect(code).to.equal(1);
+        expect(stderr).to.include(
+          'ENABLE_LIVE_URL cannot be used with STRICT_TOKEN_USE, because people open live URLs without a token. Disable one of them.',
+        );
+      });
+    }
   });
 });
 

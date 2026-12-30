@@ -333,7 +333,8 @@ export class HTTPServer extends EventEmitter {
     }
 
     if (
-      route.name === BrowserlessRoutes.StaticGetRoute &&
+      (route.name === BrowserlessRoutes.StaticGetRoute ||
+        route.name === BrowserlessRoutes.LiveViewerGetRoute) &&
       (!/^(?:\/(?![/\\])|https?:\/\/[^/\\?#]+)/i.test(target) ||
         !['http:', 'https:'].includes(req.parsed.protocol) ||
         req.parsed.pathname.startsWith('//'))

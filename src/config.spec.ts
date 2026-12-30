@@ -30,6 +30,26 @@ describe('Config', () => {
     }
   });
 
+  it('requires opt-in to enable live URLs', () => {
+    const original = process.env.ENABLE_LIVE_URL;
+    try {
+      delete process.env.ENABLE_LIVE_URL;
+      expect(new Config().hasLiveURL()).to.equal(false);
+      for (const [value, expected] of [
+        ['', false],
+        ['false', false],
+        ['1', false],
+        ['true', true],
+      ] as const) {
+        process.env.ENABLE_LIVE_URL = value;
+        expect(new Config().hasLiveURL(), value).to.equal(expected);
+      }
+    } finally {
+      if (original === undefined) delete process.env.ENABLE_LIVE_URL;
+      else process.env.ENABLE_LIVE_URL = original;
+    }
+  });
+
   it('checks the network namespace only when the operator opts in', async () => {
     const original = process.env.BROWSER_EGRESS_NAMESPACE;
     try {

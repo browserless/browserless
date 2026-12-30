@@ -132,7 +132,10 @@ describe('Chromium agent WebSocket', function () {
     for (const name of ['snapshot', 'tabs', 'uploads', 'downloads']) {
       assert.equal(manifest.capabilities[name]?.available, true, name);
     }
-    assert.equal(manifest.capabilities['rest-live-viewer']?.available, false);
+    assert.deepEqual(manifest.capabilities['rest-live-viewer'], {
+      available: false,
+      primitives: [],
+    });
     assert.notEqual(manifest.capabilities['secret-capture']?.available, true);
     assert.deepEqual(manifest.capabilities.dialogs, {
       available: true,
@@ -410,12 +413,13 @@ describe('Chromium agent WebSocket', function () {
       assert.ok(!(await call('url')).result.url.startsWith(deniedUrl));
       assert.equal(deniedHits, 0);
 
-      assert.deepEqual((await call('solve')).error, {
-        code: 'UNKNOWN_METHOD',
-        message:
-          'Unknown method: solve. This method may require Browserless cloud or enterprise.',
-        retryable: false,
-      });
+      for (const method of ['solve', 'liveURL', 'closeLiveURL']) {
+        assert.deepEqual((await call(method)).error, {
+          code: 'UNKNOWN_METHOD',
+          message: `Unknown method: ${method}. This method may require Browserless cloud or enterprise.`,
+          retryable: false,
+        });
+      }
       await call('goto', { url: fixtureUrl });
       assert.ok((await call('waitForSelector', { selector: 'iframe' })).result);
       const { error } = await call('click', { selector: '< #tinymce' });

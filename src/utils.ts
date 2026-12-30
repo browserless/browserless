@@ -25,6 +25,7 @@ import {
   PuppeteerLifeCycleEvent,
   SetContentWaitForOptions,
 } from 'puppeteer-core';
+import { type InspectOptions, formatWithOptions } from 'node:util';
 import playwright, { CDPSession } from 'playwright-core';
 import { Duplex } from 'stream';
 import { ServerResponse } from 'http';
@@ -143,8 +144,38 @@ export const pageID = (): string => {
   return `${BLESS_PAGE_IDENTIFIER}${id}`;
 };
 
+// Matches a character itself or its percent-encoded form. An address inside
+// another address is encoded once more, which turns "%69" into "%2569".
+const encodable = (char: string, hex: string): string =>
+  `(?:${char}|%(?:25)*${hex})`;
+const slash = encodable('/', '2f');
+const liveURLIdPattern = new RegExp(
+  // A mistyped address can have other path segments in front of the ID.
+  `(${slash}live${slash}(?:[^\\s?&=%"/]{0,64}${slash}){0,4}?|` +
+    encodable('[?&]', '(?:3f|26)') +
+    encodable('i', '69') +
+    encodable('=', '3d') +
+    `|Live URL ")${encodable('[0-9a-f]', '(?:3\\d|[46][1-6])')}{32}`,
+  'gi',
+);
+
+/**
+ * Hides live URL IDs in text. Anyone who has the ID can open the link, so it
+ * must not reach the logs, percent-encoded or not.
+ */
+export const redactLiveURLId = (text: string): string =>
+  text.replace(liveURLIdPattern, '$1[redacted]');
+
 export const createLogger = (domain: string): debug.Debugger => {
-  return debug(`browserless.io:${domain}`);
+  const logger = debug(`browserless.io:${domain}`);
+  // Loggers made with `.extend()` inherit this function.
+  logger.log = (...args: unknown[]) =>
+    debug.log(
+      redactLiveURLId(
+        formatWithOptions((debug.inspectOpts ?? {}) as InspectOptions, ...args),
+      ),
+    );
+  return logger;
 };
 
 const errorLog = createLogger('error');

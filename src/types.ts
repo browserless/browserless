@@ -829,8 +829,14 @@ export const BrowserlessWebKitRoutes = {
 
 export const BrowserlessManagementRoutes = {
   ActiveGetRoute: 'ActiveGetRoute',
+  BrowserLiveDeleteRoute: 'BrowserLiveDeleteRoute',
+  BrowserLiveGetRoute: 'BrowserLiveGetRoute',
+  BrowserLivePostRoute: 'BrowserLivePostRoute',
+  BrowserPagesGetRoute: 'BrowserPagesGetRoute',
   ConfigGetRoute: 'ConfigGetRoute',
   KillGetRoute: 'KillGetRoute',
+  LiveViewerGetRoute: 'LiveViewerGetRoute',
+  LiveViewerWebSocketRoute: 'LiveViewerWebSocketRoute',
   MetaGetRoute: 'MetaGetRoute',
   MetricsGetRoute: 'MetricsGetRoute',
   MetricsTotalGetRoute: 'MetricsTotalGetRoute',
