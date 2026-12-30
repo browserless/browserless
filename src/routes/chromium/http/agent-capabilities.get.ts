@@ -22,6 +22,7 @@ const manifest: ResponseSchema = {
     snapshot: { available: true, primitives: ['snapshot'] },
     'enterprise-session-options': { available: false, primitives: [] },
     'rest-live-viewer': { available: false, primitives: [] },
+    mouse: { available: true, primitives: ['drag', 'pointerPosition'] },
     tabs: {
       available: true,
       primitives: ['getTabs', 'createTab', 'switchTab', 'closeTab'],

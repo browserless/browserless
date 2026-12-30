@@ -54,7 +54,7 @@ export const applyDefaults = (
 // Rung 2: the deep `< ` selector was tried and still missed, so snapshot
 // refinement is exhausted — hand the model the vision path.
 export const VISION_SELECTOR_TIP =
-  "Snapshot cannot surface this element — it lives in a shadow root or a nested/cross-origin iframe a deep selector cannot reach. Switch to vision: take a viewport `screenshot` (not fullPage), read the target's pixel coordinates from the image, and `click` with { x, y } (raw screenshot pixels — the server maps them to the page). Return to snapshot once elements resolve again.";
+  "Snapshot cannot surface this element — it lives in a shadow root or a nested/cross-origin iframe a deep selector cannot reach. Switch to vision: take a viewport `screenshot` (not fullPage), read the target's pixel coordinates from the image, and `click` with { x, y, coordinates: 'screenshot' } (raw screenshot pixels). Return to snapshot once elements resolve again.";
 
 // Only suggest screenshots when the caller can use them.
 export const selectorMissSuggestion = (
