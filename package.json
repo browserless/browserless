@@ -59,7 +59,7 @@
   "dependencies": {
     "@zorilla/puppeteer-extra": "^2.0.2",
     "@zorilla/puppeteer-extra-plugin-stealth": "^2.0.1",
-    "ajv": "^8.20.0",
+    "ajv": "^8.21.0",
     "debug": "^4.4.1",
     "del": "^9.0.1",
     "file-type": "^22.4.0",
@@ -78,7 +78,7 @@
     "queue": "^7.0.0",
     "re2js": "2.13.1",
     "rxjs": "^7.8.2",
-    "systeminformation": "^6.4.0",
+    "systeminformation": "^6.4.1",
     "tar-fs": "^3.1.5",
     "turndown": "^7.2.4",
     "ws": "^8.23.4"
