@@ -41,6 +41,27 @@ extend type Mutation {
     y: Float
   ): HoverResponse
   """
+  Press, hold, or release a key or a combination of keys.
+  """
+  pressKey(
+    """
+    Puppeteer key names in press order.
+    """
+    keys: [String!]!
+    """
+    Whether to press, hold down, or release the keys.
+    """
+    action: KeyAction = press
+    """
+    Number of presses, from 1 to 100.
+    """
+    repeat: Int = 1
+    """
+    Time to hold each press in milliseconds, up to 300000.
+    """
+    duration: Float
+  ): PressKeyResponse
+  """
   Scroll to an element, coordinates, or through the page.
   """
   scroll(
@@ -64,11 +85,11 @@ extend type Mutation {
     wait: Boolean = true
   ): SelectResponse
   """
-  Type text into a selected element.
+  Type text into a selected element or the current focus.
   """
   type(
     text: String!
-    selector: String!
+    selector: String
     delay: [Int] = [50, 200]
     interactable: Boolean = true
     scroll: Boolean = true
@@ -137,6 +158,32 @@ type ScrollResponse {
   The y value.
   """
   y: Float
+}
+
+enum KeyAction {
+  """
+  Press the keys and release them in reverse order.
+  """
+  press
+  """
+  Hold the keys down across calls.
+  """
+  down
+  """
+  Release the keys in reverse order.
+  """
+  up
+}
+
+type PressKeyResponse {
+  """
+  The requested keys in press order.
+  """
+  keys: [String!]
+  """
+  Elapsed time in milliseconds.
+  """
+  time: Float
 }
 
 scalar StringOrArray
