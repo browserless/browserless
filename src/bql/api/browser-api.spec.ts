@@ -70,13 +70,12 @@ test('answers page dialogs during setup and retains only bounded notices', async
     });
   api.client.handler = (method) => {
     if (method === 'Page.enable') open('alert', 'first');
-    if (method === 'Page.handleJavaScriptDialog')
-      throw new Error('No dialog is showing');
   };
   await api.setup();
   open('beforeunload', '');
   for (let i = 0; i < 18; i++) open('confirm', `Confirm ${i}`);
   open('prompt', long);
+  await Promise.resolve();
   assert.deepEqual(
     api.client.calls
       .filter(({ method }) => method === 'Page.handleJavaScriptDialog')

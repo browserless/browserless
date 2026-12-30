@@ -4,10 +4,13 @@ import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright-core';
+import puppeteer from 'puppeteer-core';
 import WebSocket from 'ws';
 
 describe('Chromium agent WebSocket', function () {
   let app: Browserless;
+  let config: Config;
   let fixture: Server;
   let denied: Server;
   let fixtureUrl: string;
@@ -94,7 +97,7 @@ describe('Chromium agent WebSocket', function () {
     }).listen(0, '127.0.0.1');
     await once(fixture, 'listening');
     fixtureUrl = `http://127.0.0.1:${(fixture.address() as AddressInfo).port}`;
-    const config = new GuardedConfig();
+    config = new GuardedConfig();
     const probe = createServer().listen(0, config.getHost());
     await once(probe, 'listening');
     config.setPort((probe.address() as AddressInfo).port);
@@ -214,6 +217,91 @@ describe('Chromium agent WebSocket', function () {
       await app.getLifecycle().whenIdle();
     }
   });
+
+  for (const driver of ['Puppeteer', 'Playwright'] as const) {
+    it(`lets attached ${driver} answer before falling back`, async () => {
+      config.setConcurrent(2);
+      const agent = new WebSocket(`${endpoint}?token=${token}`);
+      try {
+        await once(agent, 'open');
+        let id = 0;
+        const call = async (method: string, params: object) => {
+          const reply = once(agent, 'message', {
+            signal: AbortSignal.timeout(5000),
+          });
+          agent.send(JSON.stringify({ id: ++id, method, params }));
+          const [frame] = await reply;
+          const result = JSON.parse(String(frame));
+          assert.equal(result.id, id);
+          assert.equal(result.error, undefined, JSON.stringify(result.error));
+          return result;
+        };
+
+        const url = `${fixtureUrl}/dialogs`;
+        await call('goto', { url });
+        const sessions = new URL(
+          '/sessions',
+          endpoint.replace(/^ws:/, 'http:'),
+        );
+        sessions.searchParams.set('token', token);
+        const [{ browserId }] = await (await fetch(sessions)).json();
+        const cdp = new URL(
+          `/devtools/browser/${browserId}?token=${token}`,
+          endpoint,
+        ).href;
+        const browser =
+          driver === 'Puppeteer'
+            ? await puppeteer.connect({ browserWSEndpoint: cdp })
+            : await chromium.connectOverCDP(cdp);
+        try {
+          const pages =
+            'contexts' in browser
+              ? browser.contexts()[0].pages()
+              : await browser.pages();
+          const page = pages.find((candidate) => candidate.url() === url) as
+            | {
+                once(
+                  event: 'dialog',
+                  handler: (dialog: { accept(): Promise<void> }) => void,
+                ): void;
+              }
+            | undefined;
+          assert.ok(page);
+          const accepted = new Promise<void>((resolve, reject) => {
+            page.once('dialog', (dialog) => {
+              void delay(40)
+                .then(() => dialog.accept())
+                .then(resolve, reject);
+            });
+          });
+          const [handled] = await Promise.all([
+            call('click', { selector: '#confirm' }),
+            accepted,
+          ]);
+          assert.equal(handled.dialogs, undefined);
+          assert.equal(
+            (await call('text', { selector: '#confirm' })).result.text,
+            'true',
+          );
+          if (driver === 'Puppeteer') {
+            const unhandled = await call('click', { selector: '#confirm' });
+            assert.equal(unhandled.dialogs?.[0]?.accepted, false);
+            assert.equal(
+              (await call('text', { selector: '#confirm' })).result.text,
+              'false',
+            );
+          }
+        } finally {
+          if ('contexts' in browser) await browser.close();
+          else browser.disconnect();
+        }
+      } finally {
+        agent.terminate();
+        config.setConcurrent(1);
+        await app.getLifecycle().whenIdle();
+      }
+    });
+  }
 
   it('answers dialogs in BrowserQL over HTTP without including notices', async () => {
     const url = `${fixtureUrl}/dialogs`;

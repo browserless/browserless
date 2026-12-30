@@ -108,6 +108,7 @@ export class ChromiumCDP extends EventEmitter {
   protected running = false;
   protected browser: Browser | null = null;
   private closing: Promise<void> | null = null;
+  private proxiedCDPClients = 0;
   protected browserWSEndpoint: string | null = null;
   protected port?: number;
   protected logger: Logger;
@@ -689,6 +690,10 @@ export class ChromiumCDP extends EventEmitter {
     });
   }
 
+  public hasProxiedCDPClients(): boolean {
+    return this.proxiedCDPClients > 0;
+  }
+
   public async proxyWebSocket(
     req: Request,
     socket: Duplex,
@@ -701,6 +706,7 @@ export class ChromiumCDP extends EventEmitter {
           'No browserWSEndpoint found, did you launch first?',
         );
       }
+      this.proxiedCDPClients++;
       return bridgeCDPContexts(
         req,
         socket,
@@ -709,16 +715,20 @@ export class ChromiumCDP extends EventEmitter {
         this,
         policy,
         this.config.getCdpMaxInboundPayload(),
-      );
+      ).finally(() => {
+        this.proxiedCDPClients--;
+      });
     }
-    return new Promise((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
       if (!this.browserWSEndpoint) {
         throw new ServerError(
           `No browserWSEndpoint found, did you launch first?`,
         );
       }
 
+      this.proxiedCDPClients++;
       const close = once(() => {
+        this.proxiedCDPClients--;
         this.browser?.off('close', close);
         this.browser?.process()?.off('close', close);
         socket.off('close', close);
@@ -754,7 +764,8 @@ export class ChromiumCDP extends EventEmitter {
             `Error proxying session to ${this.constructor.name}: ${error}`,
           );
           this.close();
-          return reject(error);
+          reject(error);
+          close();
         },
       );
     });
