@@ -47,7 +47,37 @@ interface AcceptMediaRange {
   q: number;
 }
 
-const QVALUE_RE = /^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/;
+const QVALUE_RE = /^(?:0(?:\.\d*)?|1(?:\.0*)?|\.\d+)$/;
+
+// Splits a header value on a single-character delimiter outside double-quoted
+// strings, honoring backslash escapes inside quotes per RFC 9110 §5.6.4.
+const splitOutsideQuotes = (input: string, delimiter: string): string[] => {
+  const parts: string[] = [];
+  let start = 0;
+  let inQuotes = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (inQuotes) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inQuotes = false;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      parts.push(input.slice(start, i));
+      start = i + 1;
+    }
+  }
+
+  parts.push(input.slice(start));
+  return parts;
+};
 
 // Parses an HTTP Accept header into RFC 9110 media ranges with quality weights.
 // Missing or empty headers default to */* with q=1.
@@ -59,8 +89,8 @@ const parseAcceptHeader = (header?: string): AcceptMediaRange[] => {
 
   const ranges: AcceptMediaRange[] = [];
 
-  for (const part of raw.split(',')) {
-    const [rawMediaRange, ...params] = part.split(';');
+  for (const part of splitOutsideQuotes(raw, ',')) {
+    const [rawMediaRange, ...params] = splitOutsideQuotes(part, ';');
     const mediaRange = rawMediaRange.trim().toLowerCase();
     if (!mediaRange) {
       continue;

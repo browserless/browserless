@@ -1174,6 +1174,93 @@ describe('Router', () => {
         )?.name,
       ).to.equal('test-any-accepts');
     });
+
+    it('accepts RFC 9110 trailing-dot qvalues (q=1. and q=0.)', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestAnyAcceptsRoute(() => undefined));
+      router.registerHTTPRoute(new TestWildcardResponseRoute(() => undefined));
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: '*/*;q=1.',
+              method: 'PUT',
+              path: '/__any_accepts__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-any-accepts');
+
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: '*/*;q=0.',
+            method: 'PUT',
+            path: '/__any_accepts__',
+          }),
+        ),
+      ).to.be.null;
+
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: '*/*;q=0.',
+            contentType: 'application/json',
+            path: '/__wildcard__',
+          }),
+        ),
+      ).to.be.null;
+    });
+
+    it('handles quoted Accept parameter values containing delimiters and escapes', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestConcreteResponseRoute(() => undefined));
+
+      // Quoted ';q=0' inside parameter value must not be parsed as quality=0.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: '*/*;note="a;q=0;b";q=1',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      // Quoted comma must not split the media range and drop the trailing q=0.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;x="a,b";q=0',
+            contentType: 'application/json',
+          }),
+        ),
+      ).to.be.null;
+
+      // Escaped quotes inside a quoted string must not end the quoted value early.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/plain;note="a\\";q=0";q=0.8',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      // Escaped backslash immediately before a closing quote must end the quote cleanly.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;note="a\\\\";q=0',
+            contentType: 'application/json',
+          }),
+        ),
+      ).to.be.null;
+    });
   });
 });
 
