@@ -1260,6 +1260,28 @@ describe('Router', () => {
           }),
         ),
       ).to.be.null;
+
+      // Unterminated quoted parameter value makes the range malformed and discarded.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;note="unterminated;q=0',
+            contentType: 'application/json',
+          }),
+        ),
+      ).to.be.null;
+
+      // A valid preceding media range still matches even if a later range has an unterminated quote.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/plain;q=0.9, application/json;note="unterminated',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
     });
   });
 });
