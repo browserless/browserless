@@ -41,6 +41,122 @@ const safeStringify = (value: unknown): string | undefined => {
   }
 };
 
+interface AcceptMediaRange {
+  type: string;
+  subtype: string;
+  q: number;
+}
+
+const QVALUE_RE = /^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/;
+
+// Parses an HTTP Accept header into RFC 9110 media ranges with quality weights.
+// Missing or empty headers default to */* with q=1.
+const parseAcceptHeader = (header?: string): AcceptMediaRange[] => {
+  const raw = header?.trim();
+  if (!raw) {
+    return [{ type: '*', subtype: '*', q: 1 }];
+  }
+
+  const ranges: AcceptMediaRange[] = [];
+
+  for (const part of raw.split(',')) {
+    const [rawMediaRange, ...params] = part.split(';');
+    const mediaRange = rawMediaRange.trim().toLowerCase();
+    if (!mediaRange) {
+      continue;
+    }
+
+    const slashIdx = mediaRange.indexOf('/');
+    if (slashIdx <= 0 || slashIdx === mediaRange.length - 1) {
+      continue;
+    }
+
+    const type = mediaRange.slice(0, slashIdx).trim();
+    const subtype = mediaRange.slice(slashIdx + 1).trim();
+    if (
+      !type ||
+      !subtype ||
+      subtype.includes('/') ||
+      /\s/.test(type) ||
+      /\s/.test(subtype) ||
+      (type === '*' && subtype !== '*')
+    ) {
+      continue;
+    }
+
+    let q = 1;
+    let validQ = true;
+    for (const param of params) {
+      const eqIdx = param.indexOf('=');
+      if (eqIdx === -1) {
+        continue;
+      }
+
+      const key = param.slice(0, eqIdx).trim().toLowerCase();
+      if (key === 'q') {
+        const rawQ = param.slice(eqIdx + 1).trim();
+        if (!QVALUE_RE.test(rawQ)) {
+          validQ = false;
+        } else {
+          q = Number(rawQ);
+        }
+        break;
+      }
+    }
+
+    if (validQ) {
+      ranges.push({ type, subtype, q });
+    }
+  }
+
+  return ranges;
+};
+
+// Evaluates whether a route's advertised response content type is acceptable
+// under the parsed Accept media ranges using RFC 9110 specificity rules
+// (exact type/subtype > type/* > */*).
+const isContentTypeAcceptable = (
+  routeContentType: string,
+  acceptRanges: AcceptMediaRange[],
+): boolean => {
+  const normalized = routeContentType.trim().toLowerCase();
+  if (normalized === contentTypes.any) {
+    // A route advertising */* can satisfy any acceptable media range.
+    return acceptRanges.some((r) => r.q > 0);
+  }
+
+  const slashIdx = normalized.indexOf('/');
+  if (slashIdx <= 0 || slashIdx === normalized.length - 1) {
+    return false;
+  }
+
+  const type = normalized.slice(0, slashIdx);
+  const subtype = normalized.slice(slashIdx + 1);
+
+  let bestSpecificity = -1;
+  let bestQ = 0;
+
+  for (const range of acceptRanges) {
+    let specificity = -1;
+    if (range.type === type && range.subtype === subtype) {
+      specificity = 2;
+    } else if (range.type === type && range.subtype === '*') {
+      specificity = 1;
+    } else if (range.type === '*' && range.subtype === '*') {
+      specificity = 0;
+    }
+
+    if (specificity > bestSpecificity) {
+      bestSpecificity = specificity;
+      bestQ = range.q;
+    } else if (specificity === bestSpecificity && range.q > bestQ) {
+      bestQ = range.q;
+    }
+  }
+
+  return bestSpecificity >= 0 && bestQ > 0;
+};
+
 export class Router extends EventEmitter {
   protected log = new Logger('router');
   protected httpRoutes: Array<HTTPRoute | BrowserHTTPRoute> = [];
@@ -540,25 +656,23 @@ export class Router extends EventEmitter {
   }
 
   public async getRouteForHTTPRequest(req: Request) {
-    const accepts = (req.headers['accept']?.toLowerCase() || '*/*').split(',');
-    const contentType = req.headers['content-type']
-      ?.toLowerCase()
-      ?.split(';')
-      .shift() as contentTypes | undefined;
+    const acceptRanges = parseAcceptHeader(req.headers['accept']);
+    const contentType = (req.headers['content-type']
+      ?.split(';')[0]
+      ?.trim()
+      .toLowerCase() || undefined) as contentTypes | undefined;
 
     return (
       this.httpRoutes.find(
         (r) =>
           this.routeMatches(r, req.parsed.pathname) &&
           r.method === (req.method?.toLocaleLowerCase() as Methods) &&
-          (accepts.some((a) => a.includes('*/*')) ||
-            // A route advertising */* returns any type, so any Accept matches.
-            r.contentTypes.includes(contentTypes.any) ||
-            r.contentTypes.some((contentType) =>
-              accepts.includes(contentType),
-            )) &&
-          ((!contentType && r.accepts.includes(contentTypes.any)) ||
-            r.accepts.includes(contentType as contentTypes)),
+          r.contentTypes.some((routeContentType) =>
+            isContentTypeAcceptable(routeContentType, acceptRanges),
+          ) &&
+          (r.accepts.includes(contentTypes.any) ||
+            (Boolean(contentType) &&
+              r.accepts.includes(contentType as contentTypes))),
       ) ||
       (req.method?.toLowerCase() === 'get' ? this.getStaticHandler() : null)
     );
