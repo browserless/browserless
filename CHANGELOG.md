@@ -21,6 +21,20 @@
 * bump the minor-and-patch group with 2 updates ([#5806](https://github.com/browserless/browserless/issues/5806)) ([72d02aa](https://github.com/browserless/browserless/commit/72d02aa93e53e0bfe5d0a8c3f373859071947deb))
 * bump the minor-and-patch group with 4 updates ([#5801](https://github.com/browserless/browserless/issues/5801)) ([bf39142](https://github.com/browserless/browserless/commit/bf391428de94193f0d523fa1f19f68a1e34e5c0c))
 
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `26.3.0`
+- playwright-core: `1.66.1`, `1.65.2`, `1.64.1`, `1.63.0`, and `1.62.1`.
+- Chromium: `161.0.8219.4`
+- Chrome: `159.0.8154.112` (amd64 only)
+- Firefox: `162.0.1`
+- Webkit: `27.2`
+- Edge: `159.0.4402.72` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.68.0](https://github.com/browserless/browserless/compare/v2.67.0...v2.68.0) (2026-12-25)
 
 
