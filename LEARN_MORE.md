@@ -26,6 +26,20 @@ enable it. When off, Playwright callers can still opt in with
 This setting configures browser launch defaults. It does not make untrusted
 browser launch options safe; only accept launch options from trusted callers.
 
+#### Hardware acceleration on Linux
+
+The Chromium image includes Mesa Vulkan drivers. To use a compatible GPU,
+pass its render node to the container and grant access to the node's group:
+
+```sh
+render=/dev/dri/renderD128
+docker run -p 127.0.0.1:3000:3000 --device "$render" \
+  --group-add "$(stat -c %g "$render")" ghcr.io/browserless/chromium
+```
+
+Connect with `ws://localhost:3000?--enable-gpu&--use-angle=vulkan` to use
+Vulkan for that browser session.
+
 ### Hosting Providers
 
 We offer a first-class hosted product located [here](https://browserless.io). Alternatively you can host this image on just about any major platform that offers hosting for docker. Our hosted service takes care of all the machine provisioning, notifications, dashboards and monitoring plus more:
