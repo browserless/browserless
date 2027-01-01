@@ -32,13 +32,12 @@ import { getFragmentVariableValues } from 'graphql/execution/values.js';
 import { getVariableSignature } from 'graphql/execution/getVariableSignature.js';
 import { isAsyncIterable } from 'graphql/jsutils/isAsyncIterable.js';
 import { isIterableObject } from 'graphql/jsutils/isIterableObject.js';
-import { returnIteratorCatchingErrors } from 'graphql/execution/returnIteratorCatchingErrors.js';
 
 type SyncListArgs = Parameters<
   ExecutorThrowingOnIncremental['completeIterableValue']
 >;
 type AsyncListArgs = Parameters<
-  ExecutorThrowingOnIncremental['completeAsyncIterableValue']
+  ExecutorThrowingOnIncremental['collectAsyncIterableValue']
 >;
 
 // These scheduling hooks are internal to the exact graphql version in package.json.
@@ -73,7 +72,7 @@ class MutationExecutor extends ExecutorThrowingOnIncremental {
 
     // Observe all eager rejections immediately, even if an earlier non-null
     // item fails and later items never get a turn. Keep the original rejection.
-    args[4] = this.observeItems(items, type);
+    args[4] = this.observeItems(items, type.ofType);
     return this.serialItems(...args);
   }
 
@@ -100,10 +99,12 @@ class MutationExecutor extends ExecutorThrowingOnIncremental {
     return pending;
   }
 
-  override completeAsyncIterableValue(...args: AsyncListArgs) {
-    return getNamedType(args[0]) === args[2].schema.getMutationType()
-      ? this.serialItems(...args)
-      : super.completeAsyncIterableValue(...args);
+  override async collectAsyncIterableValue(...args: AsyncListArgs) {
+    const [type, , info, , , , list] = args;
+    if (getNamedType(type) !== info.schema.getMutationType())
+      return super.collectAsyncIterableValue(...args);
+
+    list.resolve(await this.serialItems(...args));
   }
 
   private async serialItems(
@@ -112,16 +113,17 @@ class MutationExecutor extends ExecutorThrowingOnIncremental {
     const results: unknown[] = [];
     const append = async (item: unknown) => {
       const itemPath = { prev: path, key: results.length, typename: undefined };
-      results.push(
-        await this.completePromisedListItemValue(
-          Promise.resolve(item),
-          type,
-          fields,
-          info,
-          itemPath,
-          position,
-        ),
+      const pending = this.completeMaybePromisedListItemValue(
+        Promise.resolve(item),
+        results,
+        type.ofType,
+        fields,
+        info,
+        itemPath,
+        position,
       );
+      // GraphQL already appended the value or promise. Settle it before moving on.
+      if (pending) results[itemPath.key] = await pending;
     };
     // for-await would unwrap a rejected array item before GraphQL could apply
     // the item's nullability. Async iterators also need closing on abrupt exit.
@@ -135,9 +137,7 @@ class MutationExecutor extends ExecutorThrowingOnIncremental {
           await append(next.value);
         }
       } catch (error) {
-        this.sharedExecutionContext.asyncWorkTracker.add(
-          returnIteratorCatchingErrors(iterator),
-        );
+        this.sharedExecutionContext.asyncWorkTracker.closeIterator(iterator);
         throw error;
       }
     } else for (const item of items) await append(item);
