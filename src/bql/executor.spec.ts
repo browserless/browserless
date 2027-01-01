@@ -115,6 +115,35 @@ describe('mutation execution boundary', () => {
     assert.equal(closed, true);
   });
 
+  it('closes an async list without pulling another item after a non-null failure', async () => {
+    const schema = buildSchema(
+      'type Query { unused: Boolean } type Mutation { groups: [Mutation!] step: String! }',
+    );
+    const events: string[] = [];
+    async function* groups() {
+      try {
+        yield {
+          step: async () => {
+            await new Promise<void>((resolve) => setImmediate(resolve));
+            throw new Error('step failed');
+          },
+        };
+        events.push('advanced');
+      } finally {
+        events.push('closed');
+      }
+    }
+    const result = await executeWithChaining(
+      schema,
+      'mutation { groups { step } }',
+      { groups },
+      {},
+    );
+    assert.deepEqual(events, ['closed']);
+    assert.deepEqual(plain(result.data), { groups: null });
+    assert.deepEqual(result.errors?.[0].path, ['groups', 0, 'step']);
+  });
+
   it('preserves typed resolver paths and the identity of coerced input objects', async () => {
     const schema = buildSchema(`
       type Query { unused: Boolean }
