@@ -1,5 +1,40 @@
 # Changelog
 
+## [2.69.0](https://github.com/browserless/browserless/compare/v2.68.0...v2.69.0) (2026-12-31)
+
+
+### Features
+
+* add opt-in live URLs for running browsers ([#5804](https://github.com/browserless/browserless/issues/5804)) ([80cc0fb](https://github.com/browserless/browserless/commit/80cc0fb34df1062ab6a76205ea9ca2c4a340190b))
+
+
+### Bug Fixes
+
+* answer page dialogs so the agent and BrowserQL don't freeze ([#5790](https://github.com/browserless/browserless/issues/5790)) ([e97dfd7](https://github.com/browserless/browserless/commit/e97dfd70e961c1c34426c58eb2f6da3c60b47df3))
+
+
+### Build System & Runtime
+
+* bump systeminformation from 6.4.1 to 6.5.1 in the minor-and-patch group ([#5810](https://github.com/browserless/browserless/issues/5810)) ([e7553b5](https://github.com/browserless/browserless/commit/e7553b517d0f9282dcccd592023595dd2b903e8d))
+* bump the github-actions group with 2 updates ([#5802](https://github.com/browserless/browserless/issues/5802)) ([7f676c0](https://github.com/browserless/browserless/commit/7f676c00b66c3d9da6bcd8a4e0e7fb75dfdd330b))
+* bump the minor-and-patch group with 2 updates ([#5803](https://github.com/browserless/browserless/issues/5803)) ([efd89ee](https://github.com/browserless/browserless/commit/efd89eee6ca555dffc9ca31e253b67c07eff4acb))
+* bump the minor-and-patch group with 2 updates ([#5806](https://github.com/browserless/browserless/issues/5806)) ([72d02aa](https://github.com/browserless/browserless/commit/72d02aa93e53e0bfe5d0a8c3f373859071947deb))
+* bump the minor-and-patch group with 4 updates ([#5801](https://github.com/browserless/browserless/issues/5801)) ([bf39142](https://github.com/browserless/browserless/commit/bf391428de94193f0d523fa1f19f68a1e34e5c0c))
+
+<!-- browser-versions:start -->
+
+### Supported Libraries & Browsers
+
+- puppeteer-core: `26.3.0`
+- playwright-core: `1.66.1`, `1.65.2`, `1.64.1`, `1.63.0`, and `1.62.1`.
+- Chromium: `161.0.8219.4`
+- Chrome: `159.0.8154.112` (amd64 only)
+- Firefox: `162.0.1`
+- Webkit: `27.2`
+- Edge: `159.0.4402.72` (amd64 only)
+
+<!-- browser-versions:end -->
+
 ## [2.68.0](https://github.com/browserless/browserless/compare/v2.67.0...v2.68.0) (2026-12-25)
 
 
