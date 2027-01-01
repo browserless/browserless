@@ -26,6 +26,9 @@ const isWithin = (root: string, file: string): boolean => {
   );
 };
 
+const encodePathname = (pathname: string): string =>
+  pathname.split('/').map(encodeURIComponent).join('/');
+
 const findFiles = async (
   root: string,
   pathname: string,
@@ -132,6 +135,26 @@ export default class StaticGetRoute extends HTTPRoute {
     const { pathname } = req.parsed;
     const config = this.config();
 
+    // The URL keeps the path percent-encoded, but files on disk have the
+    // decoded names (spaces, non-ASCII). Decode once up front so debugger
+    // guards and static lookups evaluate the same path.
+    let filePath: string;
+    try {
+      filePath = decodeURIComponent(pathname);
+    } catch {
+      throw new NotFound(
+        `No route or file found for resource ${req.method}: ${pathname}`,
+      );
+    }
+    if (filePath.includes('\0')) {
+      throw new NotFound(
+        `No route or file found for resource ${req.method}: ${pathname}`,
+      );
+    }
+    const normalizedPath = path.posix.normalize(
+      filePath.split(path.sep).join('/'),
+    );
+
     // The reset script reads the token from location.search, so check the
     // `?token=` the client sent (kept as req.queryToken, since
     // moveTokenToHeader() strips it), and the header token only when there is
@@ -140,7 +163,7 @@ export default class StaticGetRoute extends HTTPRoute {
     const configuredToken = config.getToken();
     const requestToken = req.queryToken ?? getTokenFromRequest(req);
     const resetDebuggerSettings =
-      DEBUGGER_INDEX_PATHS.has(pathname) &&
+      DEBUGGER_INDEX_PATHS.has(normalizedPath) &&
       !!requestToken &&
       configuredToken !== null &&
       (Array.isArray(configuredToken)
@@ -151,7 +174,7 @@ export default class StaticGetRoute extends HTTPRoute {
     // Applies regardless of token validity: a token-less response cached by
     // a browser or CDN could later shadow a valid-token request for the
     // same URL, so the reset script would never even reach the client.
-    if (DEBUGGER_INDEX_PATHS.has(pathname)) {
+    if (DEBUGGER_INDEX_PATHS.has(normalizedPath)) {
       res.setHeader('Cache-Control', 'no-store');
     }
 
@@ -167,8 +190,9 @@ export default class StaticGetRoute extends HTTPRoute {
       return;
     }
 
+    const lowerPath = normalizedPath.toLowerCase();
     if (
-      (pathname === '/debugger' || pathname.startsWith('/debugger/')) &&
+      (lowerPath === '/debugger' || lowerPath.startsWith('/debugger/')) &&
       !(await config.hasDebugger())
     ) {
       throw new NotFound(
@@ -176,9 +200,9 @@ export default class StaticGetRoute extends HTTPRoute {
       );
     }
 
-    const lookups = [findFiles(config.getStatic(), pathname, true)];
+    const lookups = [findFiles(config.getStatic(), filePath, true)];
     const sdkDir = this.staticSDKDir();
-    if (sdkDir) lookups.push(findFiles(sdkDir, pathname));
+    if (sdkDir) lookups.push(findFiles(sdkDir, filePath));
     const files = (await Promise.all(lookups)).flat();
 
     if (!files.length) {
@@ -195,13 +219,7 @@ export default class StaticGetRoute extends HTTPRoute {
 
     const [{ candidate, resolved }] = files;
 
-    // If we resolved to a directory's index.html but the pathname lacks a
-    // trailing slash, redirect so relative asset URLs resolve correctly.
-    if (
-      path.basename(candidate) === 'index.html' &&
-      !pathname.endsWith('/') &&
-      !pathname.endsWith('/index.html')
-    ) {
+    const redirectTo = (targetPathname: string) => {
       // moveTokenToHeader() strips ?token= from req.parsed.search, so re-add
       // it from req.queryToken. Without one, keep the query string as sent.
       let search = req.parsed.search;
@@ -210,9 +228,40 @@ export default class StaticGetRoute extends HTTPRoute {
         params.set('token', req.queryToken);
         search = `?${params}`;
       }
-      const location = req.parsed.pathname + '/' + search;
-      res.writeHead(301, { Location: location });
+      res.writeHead(301, { Location: targetPathname + search });
       res.end();
+    };
+
+    // The bundled debugger UI's router.js and localStorage key read raw
+    // location.pathname, so encoded or non-canonical aliases must redirect to
+    // the canonical path before serving or injecting the token-reset script.
+    if (
+      DEBUGGER_INDEX_PATHS.has(normalizedPath) &&
+      pathname !== normalizedPath
+    ) {
+      redirectTo(normalizedPath);
+      return;
+    }
+
+    // If we resolved to a directory's index.html but the browser-visible URL
+    // lacks a literal trailing slash (or hides a directory separator behind
+    // percent-encoding), redirect so relative asset URLs resolve correctly.
+    const hasEncodedSeparator =
+      /%2f/i.test(pathname) || (path.sep === '\\' && /%5c/i.test(pathname));
+    const rawTail = pathname.slice(pathname.lastIndexOf('/') + 1);
+    const hasValidRawIndexPath =
+      !hasEncodedSeparator &&
+      (rawTail === '' || decodeURIComponent(rawTail) === 'index.html');
+    if (path.basename(candidate) === 'index.html' && !hasValidRawIndexPath) {
+      const targetPath = hasEncodedSeparator
+        ? encodePathname(
+            normalizedPath.endsWith('/') ||
+              normalizedPath.endsWith('/index.html')
+              ? normalizedPath
+              : `${normalizedPath}/`,
+          )
+        : `${pathname}/`;
+      redirectTo(targetPath);
       return;
     }
 
