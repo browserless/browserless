@@ -56,6 +56,7 @@ export const attachFiles = function (
   this: HTMLInputElement,
   files: UploadFileInput[],
   allowDisabled = false,
+  fromPicker = false,
 ): UploadFilesResult {
   try {
     // Detached inputs are valid: sites commonly create one only for input.click().
@@ -65,6 +66,9 @@ export const attachFiles = function (
       (this.disabled && !allowDisabled)
     ) {
       return { ok: false, error: 'InvalidTarget' };
+    }
+    if (fromPicker && this.webkitdirectory) {
+      return { ok: false, error: 'DirectoryPickerUnsupported' };
     }
 
     const contentToUint8Array = (content: string) => {
@@ -88,7 +92,9 @@ export const attachFiles = function (
       dataTransfer.items.add(file);
     });
     this.files = dataTransfer.files;
-    this.dispatchEvent(new Event('input', { bubbles: true }));
+    this.dispatchEvent(
+      new Event('input', { bubbles: true, composed: fromPicker }),
+    );
     this.dispatchEvent(new Event('change', { bubbles: true }));
     return { ok: true };
   } catch (e) {

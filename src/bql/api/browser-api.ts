@@ -61,6 +61,7 @@ export interface BQLBrowserAPIOptions {
   req: Request;
   blockConsentModals: boolean;
   closeOnPageDisconnect?: boolean;
+  reportFileChoosers?: boolean;
 }
 export interface ConsoleEvent {
   type: string;
@@ -315,6 +316,12 @@ export class BQLBrowserAPI {
   protected readonly events = new EventEmitter();
   // Tab-managing subclasses can recover after a page closes; browser loss is fatal.
   protected closeOnPageDisconnect = true;
+  private readonly reportFileChoosers: boolean;
+  private fileChooser?: {
+    cdp: Connection;
+    backendNodeId: number;
+    multiple: boolean;
+  };
   protected readonly requestPipeline = {
     use: (handler: RequestHandler) => {
       this.handlers.push(handler);
@@ -447,6 +454,7 @@ export class BQLBrowserAPI {
     this.req = options.req;
     this.blockConsentModals = options.blockConsentModals;
     this.closeOnPageDisconnect = options.closeOnPageDisconnect ?? true;
+    this.reportFileChoosers = options.reportFileChoosers ?? false;
     this.events.setMaxListeners(0);
   }
 
@@ -669,6 +677,7 @@ export class BQLBrowserAPI {
       (event: Protocol.Page.FrameNavigatedEvent) => {
         if (!event.frame.parentId) {
           this.currentFrames.set(cdp, event.frame);
+          if (this.fileChooser?.cdp === cdp) this.fileChooser = undefined;
           if (event.type === 'BackForwardCacheRestore')
             this.currentLifecycle.set(cdp, {
               loaderId: event.frame.loaderId,
@@ -921,6 +930,21 @@ export class BQLBrowserAPI {
     const { frameTree } = await cdp.send('Page.getFrameTree');
     if (frameTree) this.currentFrames.set(cdp, frameTree.frame);
     await this.setupRuntime(cdp);
+    if (this.reportFileChoosers) {
+      listen(
+        'Page.fileChooserOpened',
+        ({ backendNodeId, mode }: Protocol.Page.FileChooserOpenedEvent) => {
+          if (cdp !== this.mainCDP) return;
+          const multiple = mode === 'selectMultiple';
+          this.fileChooser =
+            backendNodeId === undefined
+              ? undefined
+              : { cdp, backendNodeId, multiple };
+          this.notice('fileChoosers', { multiple, supported: !!backendNodeId });
+        },
+      );
+      await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    }
     await cdp.send('Network.enable');
     await cdp.send('Page.setLifecycleEventsEnabled', { enabled: true });
     await this.configureFetch(cdp);
@@ -947,6 +971,20 @@ export class BQLBrowserAPI {
       await this.applyUserAgent(cdp, this.userAgentValue);
     if (this.mediaType)
       await cdp.send('Emulation.setEmulatedMedia', { media: this.mediaType });
+  }
+
+  /** The picker event trails the click's reply; one page round trip flushes it. */
+  public async settleFileChooser(): Promise<void> {
+    if (this.reportFileChoosers)
+      await this.mainCDP
+        .send('Runtime.evaluate', { expression: '0' }, { timeout: 1_000 })
+        .catch(() => {});
+  }
+
+  public takeFileChooser() {
+    const chooser = this.fileChooser;
+    this.fileChooser = undefined;
+    return chooser?.cdp === this.mainCDP ? chooser : undefined;
   }
 
   public async ensureConsoleCapture(): Promise<void> {

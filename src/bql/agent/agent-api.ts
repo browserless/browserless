@@ -26,6 +26,7 @@ import { findBlockedNavigationUrl } from '../../network-security.js';
 import type { SnapshotParams, SnapshotResult } from './snapshot.js';
 import type { UploadFileInput, UploadFilesResult } from './files.js';
 import {
+  attachFiles,
   inferMimeType,
   resolveMaxFileTransferBytes,
   uploadFilesIIFE,
@@ -525,6 +526,45 @@ export class AgentAPI<C extends Context = Context> {
     return this.#stepSeq;
   }
 
+  private async fillFileChooser(
+    files: UploadFileInput[],
+  ): Promise<UploadFilesResult> {
+    const noPicker = () =>
+      new BadRequest(
+        'uploadFile needs a "selector" when no file picker is waiting. Click the upload button first.',
+      );
+    const chooser = this.context.startedBrowser?.()?.takeFileChooser?.();
+    if (!chooser) throw noPicker();
+    if (!chooser.multiple && files.length > 1)
+      return { ok: false, error: 'SingleFileOnly' };
+
+    const { cdp, backendNodeId } = chooser;
+    const { object } = await cdp
+      .send('DOM.resolveNode', { backendNodeId })
+      .catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          error.message.includes('No node with given id found')
+        ) {
+          throw noPicker();
+        }
+        throw error;
+      });
+    const { objectId } = object;
+    if (!objectId) throw noPicker();
+    try {
+      const { result } = await cdp.send('Runtime.callFunctionOn', {
+        objectId,
+        functionDeclaration: attachFiles.toString(),
+        arguments: [{ value: files }, { value: false }, { value: true }],
+        returnByValue: true,
+      });
+      return result.value ?? { ok: false, error: 'UploadFailed' };
+    } finally {
+      void cdp.send('Runtime.releaseObject', { objectId }).catch(() => {});
+    }
+  }
+
   private agentMethods(): Record<string, AgentResolver> {
     return {
       uploadFile: async (params) => {
@@ -532,9 +572,6 @@ export class AgentAPI<C extends Context = Context> {
           selector?: string;
           files?: UploadFileInput[];
         };
-        if (!selector) {
-          throw new BadRequest('uploadFile requires a "selector" parameter');
-        }
         if (!Array.isArray(files) || files.length === 0) {
           throw new BadRequest('uploadFile requires a non-empty "files" array');
         }
@@ -563,13 +600,17 @@ export class AgentAPI<C extends Context = Context> {
           return { ok: false, error: 'FileTooLarge', maxBytes };
         }
 
-        const fn = uploadFilesIIFE(selector, normalized);
         try {
-          const res = (await this.bqlResolvers.evaluate(
-            { content: fn },
-            this.context,
-          )) as { value?: UploadFilesResult };
-          const result = res?.value ?? { ok: false, error: 'UploadFailed' };
+          let result: UploadFilesResult;
+          if (selector) {
+            const res = (await this.bqlResolvers.evaluate(
+              { content: uploadFilesIIFE(selector, normalized) },
+              this.context,
+            )) as { value?: UploadFilesResult };
+            result = res?.value ?? { ok: false, error: 'UploadFailed' };
+          } else {
+            result = await this.fillFileChooser(normalized);
+          }
           this.onFileTransfer('File Uploaded', {
             ...baseProps,
             too_large: false,
@@ -1041,6 +1082,20 @@ export class AgentAPI<C extends Context = Context> {
           // The target may have closed during the switch.
         }
         await this.ensureDownloadCapture();
+      }
+      if (
+        [
+          'click',
+          'type',
+          'checkbox',
+          'select',
+          'hover',
+          'scroll',
+          'evaluate',
+          'uploadFile',
+        ].includes(method)
+      ) {
+        await this.context.startedBrowser?.()?.settleFileChooser?.();
       }
       await this.send({ id, result }, method);
       this.onCommandReply(record, result);
