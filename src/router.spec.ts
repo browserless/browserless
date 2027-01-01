@@ -867,6 +867,423 @@ describe('Router', () => {
       ).to.be.null;
     });
   });
+
+  describe('getRouteForHTTPRequest — RFC 9110 Accept and Content-Type matching', () => {
+    class TestAnyAcceptsRoute extends HTTPRoute {
+      public accepts = [contentTypes.any];
+      public auth = false;
+      public contentTypes = [contentTypes.json];
+      public description = 'test';
+      public method = Methods.put;
+      public name = 'test-any-accepts';
+      public path: string | string[] = '/__any_accepts__';
+      public tags: APITags[] = [];
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      constructor(public override handler: any) {
+        super(
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+        );
+      }
+    }
+
+    class TestImageResponseRoute extends HTTPRoute {
+      public accepts = [contentTypes.json];
+      public auth = false;
+      public contentTypes = [contentTypes.png, contentTypes.jpeg];
+      public description = 'test';
+      public method = Methods.post;
+      public name = 'test-image';
+      public path: string | string[] = '/__image__';
+      public tags: APITags[] = [];
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      constructor(public override handler: any) {
+        super(
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+          null as never,
+        );
+      }
+    }
+
+    const makeHTTPRequest = ({
+      accept,
+      contentType,
+      method = 'POST',
+      path = '/__concrete__',
+    }: {
+      accept?: string;
+      contentType?: string;
+      method?: string;
+      path?: string;
+    }): Request => {
+      const req = new http.IncomingMessage(
+        null as unknown as import('net').Socket,
+      ) as Request;
+      req.url = path;
+      req.method = method;
+      req.parsed = new URL(`http://localhost${path}`);
+      req.body = undefined;
+      req.queryParams = {};
+      if (accept !== undefined) req.headers['accept'] = accept;
+      if (contentType !== undefined) req.headers['content-type'] = contentType;
+      return req;
+    };
+
+    it('matches comma-separated Accept entries with whitespace and parameters', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestConcreteResponseRoute(() => undefined));
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'application/json, text/plain',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept:
+                'application/json;q=0.9, text/plain; charset=utf-8; q=0.8',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/html, *; q=.2, */*; q=.2',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+    });
+
+    it('matches type-level Accept wildcards like image/* and text/*', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestConcreteResponseRoute(() => undefined));
+      router.registerHTTPRoute(new TestImageResponseRoute(() => undefined));
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/*',
+              contentType: 'application/json',
+              path: '/__concrete__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'image/*;q=0.9',
+              contentType: 'application/json',
+              path: '/__image__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-image');
+
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'application/*',
+            contentType: 'application/json',
+            path: '/__concrete__',
+          }),
+        ),
+      ).to.be.null;
+    });
+
+    it('respects q=0 exclusions and media-range specificity', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestConcreteResponseRoute(() => undefined));
+      router.registerHTTPRoute(new TestWildcardResponseRoute(() => undefined));
+      router.registerHTTPRoute(new TestImageResponseRoute(() => undefined));
+
+      // Exact type explicitly rejected even when a broader wildcard is present.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;q=0, */*;q=0.8',
+            contentType: 'application/json',
+            path: '/__concrete__',
+          }),
+        ),
+      ).to.be.null;
+
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;q=0, text/*;q=0.5',
+            contentType: 'application/json',
+            path: '/__concrete__',
+          }),
+        ),
+      ).to.be.null;
+
+      // Another declared response type on the route can still match */*.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'image/png;q=0, */*;q=0.8',
+              contentType: 'application/json',
+              path: '/__image__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-image');
+
+      // */*;q=0 rejects both concrete and */* routes.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: '*/*;q=0',
+            contentType: 'application/json',
+            path: '/__concrete__',
+          }),
+        ),
+      ).to.be.null;
+
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: '*/*;q=0',
+            contentType: 'application/json',
+            path: '/__wildcard__',
+          }),
+        ),
+      ).to.be.null;
+
+      // Wildcard route still matches if at least one acceptable type remains.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/plain;q=0, application/json',
+              contentType: 'application/json',
+              path: '/__wildcard__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-wildcard');
+    });
+
+    it('ignores malformed Accept media ranges and invalid q values', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestConcreteResponseRoute(() => undefined));
+
+      for (const badAccept of [
+        'text/plain;q=invalid',
+        'text/plain;q=1.5',
+        'text/plain;q=-0.1',
+        '*/plain',
+        'not-a-media-type',
+      ]) {
+        expect(
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: badAccept,
+              contentType: 'application/json',
+            }),
+          ),
+          `expected ${badAccept} not to match`,
+        ).to.be.null;
+      }
+    });
+
+    it('trims whitespace around Content-Type media types and parameters', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestConcreteResponseRoute(() => undefined));
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/plain',
+              contentType: 'application/json ; charset=utf-8',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/plain',
+              contentType: '  APPLICATION/JSON  ',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+    });
+
+    it('matches routes advertising accepts=[*/*] with or without a Content-Type header', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestAnyAcceptsRoute(() => undefined));
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'application/json',
+              method: 'PUT',
+              path: '/__any_accepts__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-any-accepts');
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'application/json',
+              contentType: 'application/json; charset=utf-8',
+              method: 'PUT',
+              path: '/__any_accepts__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-any-accepts');
+    });
+
+    it('accepts RFC 9110 trailing-dot qvalues (q=1. and q=0.)', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestAnyAcceptsRoute(() => undefined));
+      router.registerHTTPRoute(new TestWildcardResponseRoute(() => undefined));
+
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: '*/*;q=1.',
+              method: 'PUT',
+              path: '/__any_accepts__',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-any-accepts');
+
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: '*/*;q=0.',
+            method: 'PUT',
+            path: '/__any_accepts__',
+          }),
+        ),
+      ).to.be.null;
+
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: '*/*;q=0.',
+            contentType: 'application/json',
+            path: '/__wildcard__',
+          }),
+        ),
+      ).to.be.null;
+    });
+
+    it('handles quoted Accept parameter values containing delimiters and escapes', async () => {
+      const { router } = buildRouter();
+      router.registerHTTPRoute(new TestConcreteResponseRoute(() => undefined));
+
+      // Quoted ';q=0' inside parameter value must not be parsed as quality=0.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: '*/*;note="a;q=0;b";q=1',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      // Quoted comma must not split the media range and drop the trailing q=0.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;x="a,b";q=0',
+            contentType: 'application/json',
+          }),
+        ),
+      ).to.be.null;
+
+      // Escaped quotes inside a quoted string must not end the quoted value early.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/plain;note="a\\";q=0";q=0.8',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+
+      // Escaped backslash immediately before a closing quote must end the quote cleanly.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;note="a\\\\";q=0',
+            contentType: 'application/json',
+          }),
+        ),
+      ).to.be.null;
+
+      // Unterminated quoted parameter value makes the range malformed and discarded.
+      expect(
+        await router.getRouteForHTTPRequest(
+          makeHTTPRequest({
+            accept: 'text/plain;note="unterminated;q=0',
+            contentType: 'application/json',
+          }),
+        ),
+      ).to.be.null;
+
+      // A valid preceding media range still matches even if a later range has an unterminated quote.
+      expect(
+        (
+          await router.getRouteForHTTPRequest(
+            makeHTTPRequest({
+              accept: 'text/plain;q=0.9, application/json;note="unterminated',
+              contentType: 'application/json',
+            }),
+          )
+        )?.name,
+      ).to.equal('test-concrete');
+    });
+  });
 });
 
 describe('Router websocket timeout (#5591)', () => {
